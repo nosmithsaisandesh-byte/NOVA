@@ -122,12 +122,29 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun confirmPendingVoiceCommand() {
         val cmd = _pendingVoiceCommand.value ?: return
+        val scheduledMillis = cmd.scheduledDateTime.toInstant().toEpochMilli()
+        if (scheduledMillis <= System.currentTimeMillis()) {
+            haptics.pulseError()
+            soundEngine.play(NovaSoundEffect.INTERRUPTED)
+            _voiceClarification.value = "Time already passed. Specify a future time."
+            _pendingVoiceCommand.value = null
+            pushToast("TIME ALREADY PASSED // SELECT FUTURE TIME", isError = true)
+            return
+        }
         viewModelScope.launch {
-            repository.createReminder(
-                title = cmd.taskTitle,
-                scheduledAtMillis = cmd.scheduledDateTime.toInstant().toEpochMilli(),
-                timezoneId = cmd.scheduledDateTime.zone.id
-            )
+            val result = runCatching {
+                repository.createReminder(
+                    title = cmd.taskTitle,
+                    scheduledAtMillis = scheduledMillis,
+                    timezoneId = cmd.scheduledDateTime.zone.id
+                )
+            }
+            if (result.isFailure) {
+                haptics.pulseError()
+                soundEngine.play(NovaSoundEffect.INTERRUPTED)
+                pushToast(result.exceptionOrNull()?.message?.uppercase() ?: "FAILED TO ARM REMINDER", isError = true)
+                return@launch
+            }
             val timeLabel = cmd.scheduledDateTime.format(DateTimeFormatter.ofPattern("MMM dd HH:mm"))
             _isVoiceConfirmed.value = true
             haptics.pulseSuccess()
@@ -192,11 +209,19 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
             return false
         }
         viewModelScope.launch {
-            repository.createReminder(
-                title = trimmed,
-                scheduledAtMillis = scheduledAtMillis,
-                timezoneId = ZoneId.systemDefault().id
-            )
+            val result = runCatching {
+                repository.createReminder(
+                    title = trimmed,
+                    scheduledAtMillis = scheduledAtMillis,
+                    timezoneId = ZoneId.systemDefault().id
+                )
+            }
+            if (result.isFailure) {
+                haptics.pulseError()
+                soundEngine.play(NovaSoundEffect.INTERRUPTED)
+                pushToast(result.exceptionOrNull()?.message?.uppercase() ?: "FAILED TO ARM REMINDER", isError = true)
+                return@launch
+            }
             haptics.pulseSuccess()
             soundEngine.play(NovaSoundEffect.SUCCESS)
             pushToast("ARMED: $trimmed")
@@ -216,13 +241,26 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     fun updateReminder(id: Long, title: String, scheduledAtMillis: Long) {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return
+        if (scheduledAtMillis <= System.currentTimeMillis()) {
+            haptics.pulseError()
+            soundEngine.play(NovaSoundEffect.INTERRUPTED)
+            pushToast("SELECT A FUTURE TIME", isError = true)
+            return
+        }
         viewModelScope.launch {
-            repository.updateReminder(
-                id = id,
-                title = trimmed,
-                scheduledAtMillis = scheduledAtMillis,
-                timezoneId = ZoneId.systemDefault().id
-            )
+            val result = runCatching {
+                repository.updateReminder(
+                    id = id,
+                    title = trimmed,
+                    scheduledAtMillis = scheduledAtMillis,
+                    timezoneId = ZoneId.systemDefault().id
+                )
+            }
+            if (result.isFailure) {
+                haptics.pulseError()
+                pushToast(result.exceptionOrNull()?.message?.uppercase() ?: "UPDATE FAILED", isError = true)
+                return@launch
+            }
             haptics.pulseSuccess()
             soundEngine.play(NovaSoundEffect.SUCCESS)
             pushToast("UPDATED: $trimmed")

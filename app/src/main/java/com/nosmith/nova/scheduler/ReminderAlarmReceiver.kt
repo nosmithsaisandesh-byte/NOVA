@@ -75,8 +75,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 dao.update(updated)
                 app.scheduler.schedule(entity.id, entity.scheduleGeneration, mainPlan)
                 app.notifications.showReminderAlert(updated.toDomain(), AlarmPhase.PRE_ALERT)
-                app.haptics.pulseWarning()
-                app.soundEngine.play(NovaSoundEffect.WARNING, isAlarmStream = true)
+                NovaAlertService.start(app, entity.id, AlarmPhase.PRE_ALERT)
                 Log.i("NovaAlarmReceiver", "PRE_ALERT fired for id=${entity.id}")
             }
 

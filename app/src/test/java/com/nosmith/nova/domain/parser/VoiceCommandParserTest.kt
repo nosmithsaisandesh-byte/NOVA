@@ -140,4 +140,24 @@ class VoiceCommandParserTest {
         assertTrue(vagueMorning is VoiceParseOutcome.NeedsClarification)
         assertEquals("Call dad", (vagueMorning as VoiceParseOutcome.NeedsClarification).extractedTask)
     }
+
+    @Test
+    fun `smart task normalization formats deployment and chores`() {
+        val deployment = VoiceCommandParser.parseOutcome(
+            "Hey Nova set a reminder for deployment at 9 40 today",
+            fixedNow
+        )
+        assertTrue(deployment is VoiceParseOutcome.Parsed)
+        val depCmd = (deployment as VoiceParseOutcome.Parsed).command
+        assertEquals("Deployment status pending", depCmd.taskTitle)
+        assertEquals(21, depCmd.scheduledDateTime.hour)
+        assertEquals(40, depCmd.scheduledDateTime.minute)
+
+        val chores = VoiceCommandParser.parseOutcome(
+            "Hey Nova remind me about chores in 10 minutes",
+            fixedNow
+        )
+        assertTrue(chores is VoiceParseOutcome.Parsed)
+        assertEquals("Do your chores", (chores as VoiceParseOutcome.Parsed).command.taskTitle)
+    }
 }

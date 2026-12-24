@@ -5,8 +5,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.util.Log
 import com.nosmith.nova.NovaApplication
 import com.nosmith.nova.notification.NovaNotificationManager
 import com.nosmith.nova.ui.MainActivity
@@ -14,18 +21,33 @@ import com.nosmith.nova.ui.overlay.FloatingVoiceOverlayService
 
 /**
  * User-controlled foreground service for on-device wake-word standby.
- * Displays a persistent microphone indicator notification while active.
+ * Stage 1: Low-power acoustic gate (WakeWordEngine).
+ * Stage 2: Strict on-device SpeechRecognizer verification requiring "Nova" / "Hey Nova"
+ *          so unrelated speech (e.g. "hey hi bob") is silently ignored.
  */
 class WakeWordService : Service() {
 
     private var wakeEngine: WakeWordEngine? = null
+    private var verifierRecognizer: SpeechRecognizer? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile
+    private var isVerifying = false
+    @Volatile
+    private var isStopping = false
+
+    private val strictNovaRegex = Regex(
+        pattern = """\b(?:hey\s+|ok\s+|okay\s+|hi\s+)?nova\b""",
+        options = setOf(RegexOption.IGNORE_CASE)
+    )
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            isStopping = true
             stopSelf()
             return START_NOT_STICKY
         }
 
+        isStopping = false
         val app = applicationContext as NovaApplication
         val notification = app.notifications.buildStandbyNotification()
 
@@ -41,22 +63,118 @@ class WakeWordService : Service() {
 
         if (wakeEngine == null) {
             wakeEngine = WakeWordEngine(this) {
-                if (Settings.canDrawOverlays(this)) {
-                    FloatingVoiceOverlayService.start(this)
-                } else {
-                    val launch = Intent(this, MainActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        putExtra(EXTRA_START_LISTENING, true)
-                    }
-                    startActivity(launch)
+                if (!isVerifying && !isStopping) {
+                    mainHandler.post { verifyStrictWakeWord() }
                 }
             }
         }
-        wakeEngine?.start()
+        if (!isVerifying) {
+            wakeEngine?.start()
+        }
         return START_STICKY
     }
 
+    private fun verifyStrictWakeWord() {
+        if (isVerifying || isStopping) return
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            return
+        }
+        isVerifying = true
+        wakeEngine?.stop()
+
+        runCatching { verifierRecognizer?.destroy() }
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        verifierRecognizer = recognizer
+
+        val timeoutRunnable = Runnable {
+            Log.d("NovaWakeWord", "Wake verification timed out; resuming standby.")
+            finishVerificationAndResume()
+        }
+        mainHandler.postDelayed(timeoutRunnable, 3_600L)
+
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+
+            override fun onError(error: Int) {
+                mainHandler.removeCallbacks(timeoutRunnable)
+                finishVerificationAndResume()
+            }
+
+            override fun onPartialResults(partialResults: Bundle?) {
+                val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                if (matches.any { strictNovaRegex.containsMatchIn(it) }) {
+                    mainHandler.removeCallbacks(timeoutRunnable)
+                    Log.i("NovaWakeWord", "Strict wake word verified on partial: ${matches.firstOrNull()}")
+                    triggerActivatedOverlay()
+                }
+            }
+
+            override fun onResults(results: Bundle?) {
+                mainHandler.removeCallbacks(timeoutRunnable)
+                val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                if (matches.any { strictNovaRegex.containsMatchIn(it) }) {
+                    Log.i("NovaWakeWord", "Strict wake word verified: ${matches.firstOrNull()}")
+                    triggerActivatedOverlay()
+                } else {
+                    Log.d("NovaWakeWord", "Rejected non-NOVA speech: ${matches.firstOrNull()}")
+                    finishVerificationAndResume()
+                }
+            }
+
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+        }
+        runCatching { recognizer.startListening(intent) }.onFailure {
+            mainHandler.removeCallbacks(timeoutRunnable)
+            finishVerificationAndResume()
+        }
+    }
+
+    private fun triggerActivatedOverlay() {
+        runCatching { verifierRecognizer?.destroy() }
+        verifierRecognizer = null
+        if (Settings.canDrawOverlays(this)) {
+            FloatingVoiceOverlayService.start(this)
+        } else {
+            val launch = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(EXTRA_START_LISTENING, true)
+            }
+            startActivity(launch)
+        }
+        // Cooldown before re-arming acoustic gate so overlay has the mic
+        mainHandler.postDelayed({
+            isVerifying = false
+            if (!isStopping) {
+                wakeEngine?.start()
+            }
+        }, 5_000L)
+    }
+
+    private fun finishVerificationAndResume() {
+        runCatching { verifierRecognizer?.destroy() }
+        verifierRecognizer = null
+        isVerifying = false
+        if (!isStopping) {
+            wakeEngine?.start()
+        }
+    }
+
     override fun onDestroy() {
+        isStopping = true
+        mainHandler.removeCallbacksAndMessages(null)
+        runCatching { verifierRecognizer?.destroy() }
+        verifierRecognizer = null
         wakeEngine?.stop()
         wakeEngine = null
         super.onDestroy()

@@ -81,6 +81,22 @@ class NovaAlertService : Service() {
 
             acquireWakeLock()
             try {
+                if (phase == AlarmPhase.PRE_ALERT) {
+                    // Beep every second during the 15-second pre-alert countdown
+                    for (tick in 0 until 15) {
+                        val freshPre = app.database.reminderDao().getById(reminderId)
+                        if (freshPre == null || freshPre.isCompleted || !freshPre.isEnabled ||
+                            System.currentTimeMillis() >= freshPre.scheduledAtMillis - 350L
+                        ) {
+                            break
+                        }
+                        app.haptics.pulseWarning()
+                        app.soundEngine.play(NovaSoundEffect.WARNING, isAlarmStream = true)
+                        delay(1_000L)
+                    }
+                    return@launch
+                }
+
                 app.haptics.pulseRepeatAlarm(entity.repeatCount)
                 val sfx = if (phase == AlarmPhase.REPEAT_ALERT) {
                     NovaSoundEffect.REPEAT_ALARM
@@ -97,7 +113,7 @@ class NovaAlertService : Service() {
                         spoken = true
                     }
                     var waited = 0L
-                    while (!spoken && waited < 9_000L) {
+                    while (!spoken && waited < 10_000L) {
                         delay(120L)
                         waited += 120L
                     }

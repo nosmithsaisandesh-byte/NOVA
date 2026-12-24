@@ -494,7 +494,7 @@ fun NovaMorphingTabBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 14.dp, end = 14.dp, bottom = 16.dp, top = 4.dp)
+            .padding(start = 18.dp, end = 18.dp, bottom = 28.dp, top = 4.dp)
             .drawBehind {
                 val w = size.width
                 val h = size.height

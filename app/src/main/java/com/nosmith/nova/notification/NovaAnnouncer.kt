@@ -100,8 +100,8 @@ class NovaAnnouncer(
     }
 
     fun announceReminder(taskTitle: String, onFinished: (() -> Unit)? = null) {
-        val cleanTitle = taskTitle.trim().trimEnd('.', '!', '?')
-        val phrase = "Reminder. $cleanTitle."
+        val spokenBody = formatSpokenReminder(taskTitle)
+        val phrase = "Reminder. $spokenBody."
         if (tts == null) {
             pendingMessage = phrase
             pendingCallback = onFinished
@@ -111,6 +111,21 @@ class NovaAnnouncer(
         } else {
             pendingMessage = phrase
             pendingCallback = onFinished
+        }
+    }
+
+    private fun formatSpokenReminder(rawTitle: String): String {
+        val clean = rawTitle.trim().trimEnd('.', '!', '?')
+        val lower = clean.lowercase(Locale.ROOT)
+        return when {
+            lower == "chores" || lower == "my chores" || lower == "the chores" ->
+                "Do your chores"
+            lower == "deployment" || lower == "the deployment" || lower == "my deployment" ->
+                "Deployment status pending"
+            lower.contains("deployment") && !lower.contains("status") && !lower.contains("pending") &&
+                !lower.contains("review") && !lower.contains("check") ->
+                "$clean. Deployment status pending"
+            else -> clean
         }
     }
 

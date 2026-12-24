@@ -218,20 +218,26 @@ fun NovaBootSequence(
 ) {
     val reducedMotion = rememberReducedMotion()
     var stage by remember { mutableIntStateOf(0) }
+    val constructionProgress = remember { Animatable(0f) }
 
     LaunchedEffect(visible, reducedMotion) {
         if (!visible) return@LaunchedEffect
         if (reducedMotion) {
+            constructionProgress.snapTo(1f)
             delay(180L)
             onFinished()
             return@LaunchedEffect
         }
-        stage = 1 // ASSEMBLING
+        stage = 1 // GEOMETRIC CONSTRUCTION
+        constructionProgress.snapTo(0f)
+        constructionProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = NovaMotion.fastTween(720)
+        )
+        stage = 2 // GLITCH SYNC
+        delay(240L)
+        stage = 3 // ARMED
         delay(320L)
-        stage = 2 // GLITCH
-        delay(260L)
-        stage = 3 // SYNCING
-        delay(360L)
         onFinished()
     }
 
@@ -255,15 +261,73 @@ fun NovaBootSequence(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.novaGlitchPhysics(stage == 2)
             ) {
-                NovaLogo(
-                    size = 112.dp,
-                    animateEntrance = true,
-                    logoState = when (stage) {
-                        1 -> NovaLogoState.ASSEMBLING
-                        2 -> NovaLogoState.GLITCH
-                        else -> NovaLogoState.SYNCING
+                Box(
+                    modifier = Modifier.size(136.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val p = constructionProgress.value
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val w = size.width
+                        val h = size.height
+                        val gridColor = NovaColors.SignalRed.copy(alpha = 0.16f)
+                        val step = w / 6f
+                        for (i in 1..5) {
+                            drawLine(gridColor, Offset(i * step, 0f), Offset(i * step, h), 0.7.dp.toPx())
+                            drawLine(gridColor, Offset(0f, i * step), Offset(w, i * step), 0.7.dp.toPx())
+                        }
+                        // Corner HUD brackets
+                        val bLen = 14.dp.toPx() * p.coerceIn(0f, 1f)
+                        val bStroke = 1.4.dp.toPx()
+                        val bColor = NovaColors.SignalRed.copy(alpha = 0.75f)
+                        drawLine(bColor, Offset(0f, 0f), Offset(bLen, 0f), bStroke)
+                        drawLine(bColor, Offset(0f, 0f), Offset(0f, bLen), bStroke)
+                        drawLine(bColor, Offset(w, 0f), Offset(w - bLen, 0f), bStroke)
+                        drawLine(bColor, Offset(w, 0f), Offset(w, bLen), bStroke)
+                        drawLine(bColor, Offset(0f, h), Offset(bLen, h), bStroke)
+                        drawLine(bColor, Offset(0f, h), Offset(0f, h - bLen), bStroke)
+                        drawLine(bColor, Offset(w, h), Offset(w - bLen, h), bStroke)
+                        drawLine(bColor, Offset(w, h), Offset(w, h - bLen), bStroke)
+
+                        // Geometric N wireframe construction vectors before solid fill
+                        val leftProgress = (p * 3f).coerceIn(0f, 1f)
+                        val diagProgress = ((p - 0.30f) * 3f).coerceIn(0f, 1f)
+                        val rightProgress = ((p - 0.60f) * 2.5f).coerceIn(0f, 1f)
+                        val wireStroke = 2.dp.toPx()
+                        val x1 = w * 0.24f
+                        val x2 = w * 0.76f
+                        val yTop = h * 0.16f
+                        val yBot = h * 0.84f
+
+                        if (leftProgress > 0f) {
+                            val curY = yBot - (yBot - yTop) * leftProgress
+                            drawLine(NovaColors.White, Offset(x1, yBot), Offset(x1, curY), wireStroke)
+                            drawCircle(NovaColors.SignalRed, 3.dp.toPx(), Offset(x1, curY))
+                        }
+                        if (diagProgress > 0f) {
+                            val curX = x1 + (x2 - x1) * diagProgress
+                            val curY = yTop + (yBot - yTop) * diagProgress
+                            drawLine(NovaColors.SignalRed, Offset(x1, yTop), Offset(curX, curY), wireStroke * 1.2f)
+                            drawCircle(NovaColors.White, 3.dp.toPx(), Offset(curX, curY))
+                        }
+                        if (rightProgress > 0f) {
+                            val curY = yBot - (yBot - yTop) * rightProgress
+                            drawLine(NovaColors.White, Offset(x2, yBot), Offset(x2, curY), wireStroke)
+                            drawCircle(NovaColors.SignalRed, 3.dp.toPx(), Offset(x2, curY))
+                        }
                     }
-                )
+
+                    if (p > 0.72f) {
+                        NovaLogo(
+                            size = 104.dp,
+                            animateEntrance = false,
+                            logoState = when (stage) {
+                                1 -> NovaLogoState.ASSEMBLING
+                                2 -> NovaLogoState.GLITCH
+                                else -> NovaLogoState.SYNCING
+                            }
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 NovaTextDecoder(
                     text = "NOVA // NOSMITH.EXE",
@@ -273,7 +337,7 @@ fun NovaBootSequence(
                 )
                 Text(
                     text = when (stage) {
-                        1 -> "ASSEMBLING NEURAL SHELL..."
+                        1 -> "CONSTRUCTING GEOMETRY..."
                         2 -> "CALIBRATING SIGNAL..."
                         else -> "SYSTEM ARMED // READY"
                     },

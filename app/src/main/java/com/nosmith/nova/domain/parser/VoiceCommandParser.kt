@@ -46,7 +46,7 @@ object VoiceCommandParser {
     )
 
     private val EXPLICIT_TIME_REGEX = Regex(
-        pattern = """\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b|\bat\s+(\d{1,2})(?::(\d{2}))?\b""",
+        pattern = """\b(?:at\s+)?(\d{1,2})(?:[:\s](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b|\bat\s+(\d{1,2})(?:[:\s](\d{2}))?\b""",
         options = setOf(RegexOption.IGNORE_CASE)
     )
 
@@ -197,17 +197,32 @@ object VoiceCommandParser {
             if (hourRaw !in 0..23) {
                 return VoiceParseOutcome.NeedsClarification("Invalid 24-hour time.", rawText)
             }
-            if (hourRaw in 1..12 && !hasExplicitDate) {
-                isTimeAmbiguous = true
-                confidenceNote = "AM/PM not specified; selected next occurrence."
+            if (hourRaw in 1..12) {
                 val morning = LocalTime.of(hourRaw % 12, minuteRaw)
                 val evening = LocalTime.of((hourRaw % 12) + 12, minuteRaw)
                 when {
                     isTonight || partOfDay == "evening" || partOfDay == "night" -> evening
                     partOfDay == "morning" -> morning
-                    ZonedDateTime.of(targetDate, morning, now.zone).isAfter(now) -> morning
-                    ZonedDateTime.of(targetDate, evening, now.zone).isAfter(now) -> evening
-                    else -> morning
+                    !hasExplicitDate -> {
+                        isTimeAmbiguous = true
+                        confidenceNote = "AM/PM not specified; selected next occurrence."
+                        when {
+                            ZonedDateTime.of(targetDate, morning, now.zone).isAfter(now) -> morning
+                            ZonedDateTime.of(targetDate, evening, now.zone).isAfter(now) -> evening
+                            else -> morning
+                        }
+                    }
+                    // Explicit "today" without AM/PM (e.g. "at 9 40 today" when it's 21:10 or 09:00)
+                    targetDate == now.toLocalDate() -> {
+                        isTimeAmbiguous = true
+                        confidenceNote = "AM/PM not specified for today; selected upcoming occurrence."
+                        when {
+                            ZonedDateTime.of(targetDate, morning, now.zone).isAfter(now) -> morning
+                            ZonedDateTime.of(targetDate, evening, now.zone).isAfter(now) -> evening
+                            else -> evening
+                        }
+                    }
+                    else -> LocalTime.of(hourRaw, minuteRaw)
                 }
             } else {
                 LocalTime.of(hourRaw, minuteRaw)
@@ -252,8 +267,34 @@ object VoiceCommandParser {
             .replace(Regex("""[\s.,;!?]+$"""), "")
             .trim()
         if (collapsed.isEmpty()) return ""
-        return collapsed.replaceFirstChar { ch ->
+        val smart = normalizeSmartTask(collapsed)
+        return smart.replaceFirstChar { ch ->
             if (ch.isLowerCase()) ch.titlecase(Locale.ROOT) else ch.toString()
+        }
+    }
+
+    /**
+     * Converts terse spoken nouns/subjects into clear, actionable reminder titles.
+     * e.g. "deployment" -> "Deployment status pending", "chores" -> "Do your chores".
+     */
+    private fun normalizeSmartTask(phrase: String): String {
+        val lower = phrase.lowercase(Locale.ROOT).trim()
+        return when {
+            lower == "deployment" || lower == "the deployment" || lower == "my deployment" ->
+                "Deployment status pending"
+            lower == "chores" || lower == "my chores" || lower == "the chores" ->
+                "Do your chores"
+            lower == "groceries" || lower == "the groceries" ->
+                "Pick up groceries"
+            lower == "workout" || lower == "gym" ->
+                "Start workout session"
+            lower == "medication" || lower == "medicine" || lower == "pills" ->
+                "Take your medication"
+            lower == "standup" || lower == "meeting" ->
+                "Attend $lower"
+            lower.startsWith("my ") && lower.length > 3 ->
+                lower.removePrefix("my ").trim()
+            else -> phrase
         }
     }
 
