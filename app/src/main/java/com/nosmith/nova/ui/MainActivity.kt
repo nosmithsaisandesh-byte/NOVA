@@ -15,7 +15,6 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.nosmith.nova.ui.dashboard.NovaDashboardScreen
 import com.nosmith.nova.ui.dashboard.NovaViewModel
 import com.nosmith.nova.ui.theme.NovaTheme
 import com.nosmith.nova.voice.WakeWordService
@@ -40,7 +39,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         requestBaselinePermissions()
 
-        if (intent?.getBooleanExtra(WakeWordService.EXTRA_START_LISTENING, false) == true) {
+        val launchedFromWakeWord = intent?.getBooleanExtra(WakeWordService.EXTRA_START_LISTENING, false) == true
+        if (launchedFromWakeWord) {
             launchVoiceWithPermission()
         }
 
@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
                 val ttsEnabled by viewModel.ttsEnabled.collectAsStateWithLifecycle()
                 val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
 
-                NovaDashboardScreen(
+                NovaAppShell(
                     reminders = reminders,
                     activeAlert = activeAlert,
                     speechState = speechState,
@@ -74,16 +74,18 @@ class MainActivity : ComponentActivity() {
                     onToggleTts = viewModel::setTtsEnabled,
                     onOpenExactAlarmSettings = { openExactAlarmSettings() },
                     onOpenAssistantSettings = { openAssistantSettings() },
+                    onOpenAppInfoSettings = { openAppInfoSettings() },
                     onStartVoice = { launchVoiceWithPermission() },
                     onStopVoice = viewModel::stopVoiceCapture,
-                    onDismissVoiceError = viewModel::resetVoiceError,
+                    onResetVoiceError = viewModel::resetVoiceError,
                     onCreateManual = viewModel::createManualReminder,
                     onUpdateReminder = viewModel::updateReminder,
                     onToggleReminder = viewModel::toggleReminderEnabled,
                     onCompleteReminder = viewModel::completeReminder,
                     onDeleteReminder = viewModel::deleteReminder,
                     onClearCompleted = viewModel::clearCompleted,
-                    onDismissBanner = viewModel::dismissBanner
+                    onDismissBanner = viewModel::dismissBanner,
+                    initialRoute = if (launchedFromWakeWord) NovaRoute.VOICE else NovaRoute.DASHBOARD
                 )
             }
         }
@@ -134,7 +136,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openAssistantSettings() {
-        val intent = Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)
+        startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+    }
+
+    private fun openAppInfoSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:$packageName")
+        }
         startActivity(intent)
     }
 }

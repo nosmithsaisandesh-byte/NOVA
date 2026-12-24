@@ -1,7 +1,5 @@
 package com.nosmith.nova.ui.dashboard
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,10 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -40,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.nosmith.nova.domain.model.Reminder
@@ -54,144 +48,43 @@ import com.nosmith.nova.ui.theme.NovaColors
 import com.nosmith.nova.voice.SpeechState
 import java.time.Instant
 import java.time.ZoneId
-import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
+/**
+ * Interface 1: Main Dashboard.
+ * Prioritizes active alerts, pending reminders, and upcoming tasks on a true black canvas.
+ */
 @Composable
 fun NovaDashboardScreen(
     reminders: List<Reminder>,
     activeAlert: Reminder?,
     speechState: SpeechState,
     masterEnabled: Boolean,
-    wakeWordEnabled: Boolean,
-    ttsEnabled: Boolean,
-    exactAlarmGranted: Boolean,
     statusBanner: String?,
-    onToggleMaster: (Boolean) -> Unit,
-    onToggleWakeWord: (Boolean) -> Unit,
-    onToggleTts: (Boolean) -> Unit,
-    onOpenExactAlarmSettings: () -> Unit,
-    onOpenAssistantSettings: () -> Unit,
     onStartVoice: () -> Unit,
     onStopVoice: () -> Unit,
     onDismissVoiceError: () -> Unit,
-    onCreateManual: (String, Long) -> Unit,
+    onNavigateToCreate: () -> Unit,
     onUpdateReminder: (Long, String, Long) -> Unit,
     onToggleReminder: (Long, Boolean) -> Unit,
     onCompleteReminder: (Long) -> Unit,
     onDeleteReminder: (Long) -> Unit,
-    onClearCompleted: () -> Unit,
-    onDismissBanner: () -> Unit
+    onDismissBanner: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    var taskTitleInput by remember { mutableStateOf("") }
-    var selectedDateTime by remember {
-        mutableStateOf(ZonedDateTime.now(ZoneId.systemDefault()).plusMinutes(15))
-    }
     var editingReminder by remember { mutableStateOf<Reminder?>(null) }
 
     val pending = remember(reminders) { reminders.filter { !it.isCompleted } }
     val completed = remember(reminders) { reminders.filter { it.isCompleted } }
 
     LazyColumn(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
-            .background(NovaColors.VoidBlack)
-            .statusBarsPadding(),
+            .background(NovaColors.TrueBlack),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header + Master ON/OFF
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "NOVA // NOSMITH.EXE",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = NovaColors.White
-                    )
-                    Text(
-                        text = "BUILD 001 • LOCAL PERSISTENT REMINDER ENGINE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NovaColors.SignalRed
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (masterEnabled) "ON" else "OFF",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (masterEnabled) NovaColors.SignalRed else NovaColors.Muted
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Switch(
-                        checked = masterEnabled,
-                        onCheckedChange = onToggleMaster,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = NovaColors.VoidBlack,
-                            checkedTrackColor = NovaColors.SignalRed,
-                            uncheckedThumbColor = NovaColors.Muted,
-                            uncheckedTrackColor = NovaColors.Graphite
-                        )
-                    )
-                }
-            }
-        }
-
-        // System Control Strip
-        item {
-            NovaHudFrame(
-                borderColor = NovaColors.BorderDim,
-                containerColor = NovaColors.Graphite,
-                showScanlines = false
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        NovaControlChip(
-                            label = if (wakeWordEnabled) "WAKE-WORD: ON" else "WAKE-WORD: OFF",
-                            active = wakeWordEnabled,
-                            onClick = { onToggleWakeWord(!wakeWordEnabled) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        NovaControlChip(
-                            label = if (ttsEnabled) "VOICE TTS: ON" else "VOICE TTS: OFF",
-                            active = ttsEnabled,
-                            onClick = { onToggleTts(!ttsEnabled) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        NovaControlChip(
-                            label = if (exactAlarmGranted) "EXACT ALARM: OK" else "GRANT EXACT ALARM",
-                            active = exactAlarmGranted,
-                            onClick = onOpenExactAlarmSettings,
-                            modifier = Modifier.weight(1f)
-                        )
-                        NovaControlChip(
-                            label = "SET DEFAULT ASSIST",
-                            active = false,
-                            onClick = onOpenAssistantSettings,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-        }
-
-        // Adaptive Assistant HUD (Standby / Listening / Alert)
+        // Adaptive HUD: Standby Pill / Expanding Listening / Terminal Alert
         item {
             NovaAdaptiveHud(
                 speechState = speechState,
@@ -204,20 +97,19 @@ fun NovaDashboardScreen(
             )
         }
 
-        // Status feedback banner
         if (statusBanner != null) {
             item {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .border(1.dp, NovaColors.SignalRed)
-                        .background(NovaColors.DeepRed.copy(alpha = 0.22f))
+                        .background(NovaColors.DeepRed.copy(alpha = 0.25f))
                         .clickable(onClick = onDismissBanner)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = statusBanner,
+                        text = "> $statusBanner",
                         style = MaterialTheme.typography.bodyMedium,
                         color = NovaColors.White,
                         modifier = Modifier.weight(1f)
@@ -231,185 +123,58 @@ fun NovaDashboardScreen(
             }
         }
 
-        // Manual Reminder Creation
+        // Pending / Upcoming Tasks (Primary Focus)
         item {
-            NovaHudFrame(
-                borderColor = NovaColors.SignalRed,
-                containerColor = NovaColors.Graphite
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
+                NovaSectionHeader(
+                    title = "PENDING TASKS",
+                    trailing = "${pending.size} ARMED",
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .border(1.dp, NovaColors.SignalRed)
+                        .background(NovaColors.TrueBlack)
+                        .clickable(onClick = onNavigateToCreate)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
-                    NovaSectionHeader(title = "MANUAL ENTRY", trailing = selectedDateTime.zone.id)
-
-                    OutlinedTextField(
-                        value = taskTitleInput,
-                        onValueChange = { taskTitleInput = it },
-                        placeholder = {
-                            Text(
-                                text = "TASK DESCRIPTION (E.G. CARRY MATHS BOOK)",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = NovaColors.Muted
-                            )
-                        },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = NovaColors.SignalRed,
-                            unfocusedBorderColor = NovaColors.BorderDim,
-                            focusedTextColor = NovaColors.White,
-                            unfocusedTextColor = NovaColors.White,
-                            cursorColor = NovaColors.SignalRed,
-                            focusedContainerColor = NovaColors.VoidBlack,
-                            unfocusedContainerColor = NovaColors.VoidBlack
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+                    Text(
+                        text = "+ NEW",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
                     )
-
-                    // Quick offset chips
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val now = ZonedDateTime.now(ZoneId.systemDefault())
-                        listOf(
-                            "+1M" to now.plusMinutes(1),
-                            "+15M" to now.plusMinutes(15),
-                            "+30M" to now.plusMinutes(30),
-                            "+1H" to now.plusHours(1)
-                        ).forEach { (label, target) ->
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .border(1.dp, NovaColors.BorderDim)
-                                    .background(NovaColors.VoidBlack)
-                                    .clickable { selectedDateTime = target }
-                                    .padding(vertical = 7.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = NovaColors.White
-                                )
-                            }
-                        }
-                    }
-
-                    // Date / Time picker row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val dateText = selectedDateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
-                        val timeText = selectedDateTime.format(DateTimeFormatter.ofPattern("HH:mm"))
-
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .border(1.dp, NovaColors.BorderDim)
-                                .background(NovaColors.VoidBlack)
-                                .clickable {
-                                    DatePickerDialog(
-                                        context,
-                                        { _, y, m, d ->
-                                            selectedDateTime = selectedDateTime
-                                                .withYear(y)
-                                                .withMonth(m + 1)
-                                                .withDayOfMonth(d)
-                                        },
-                                        selectedDateTime.year,
-                                        selectedDateTime.monthValue - 1,
-                                        selectedDateTime.dayOfMonth
-                                    ).show()
-                                }
-                                .padding(10.dp)
-                        ) {
-                            Text(
-                                text = "DATE: $dateText",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NovaColors.White
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .border(1.dp, NovaColors.BorderDim)
-                                .background(NovaColors.VoidBlack)
-                                .clickable {
-                                    TimePickerDialog(
-                                        context,
-                                        { _, hour, minute ->
-                                            selectedDateTime = selectedDateTime
-                                                .withHour(hour)
-                                                .withMinute(minute)
-                                                .withSecond(0)
-                                        },
-                                        selectedDateTime.hour,
-                                        selectedDateTime.minute,
-                                        true
-                                    ).show()
-                                }
-                                .padding(10.dp)
-                        ) {
-                            Text(
-                                text = "TIME: $timeText",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NovaColors.White
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp)
-                            .border(1.dp, NovaColors.SignalRed)
-                            .background(NovaColors.SignalRed)
-                            .clickable {
-                                onCreateManual(
-                                    taskTitleInput,
-                                    selectedDateTime.toInstant().toEpochMilli()
-                                )
-                                taskTitleInput = ""
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "ARM REMINDER",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = NovaColors.VoidBlack
-                        )
-                    }
                 }
             }
         }
 
-        // Active / Pending Task Queue
-        item {
-            NovaSectionHeader(
-                title = "ACTIVE QUEUE",
-                trailing = "${pending.size} ARMED"
-            )
-        }
-
         if (pending.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, NovaColors.BorderDim)
-                        .background(NovaColors.Graphite)
-                        .padding(16.dp)
+                NovaHudFrame(
+                    borderColor = NovaColors.BorderDim,
+                    containerColor = NovaColors.Graphite,
+                    showScanlines = false
                 ) {
-                    Text(
-                        text = "NO ACTIVE REMINDERS. USE VOICE OR MANUAL ENTRY.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NovaColors.Muted
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "QUEUE CLEAR",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = NovaColors.White
+                        )
+                        Text(
+                            text = "Tap NOVA // STANDBY above for voice capture or + NEW for manual entry.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = NovaColors.Muted
+                        )
+                    }
                 }
             }
         } else {
@@ -424,33 +189,39 @@ fun NovaDashboardScreen(
             }
         }
 
-        // Completed History
         if (completed.isNotEmpty()) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    NovaSectionHeader(
-                        title = "COMPLETED",
-                        trailing = "${completed.size} DONE",
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = "[PURGE]",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NovaColors.SignalRed,
-                        modifier = Modifier.clickable(onClick = onClearCompleted)
-                    )
-                }
+                NovaSectionHeader(
+                    title = "COMPLETED",
+                    trailing = "${completed.size} DONE"
+                )
             }
 
-            items(completed, key = { it.id }) { reminder ->
-                CompletedReminderRow(
-                    reminder = reminder,
-                    onDelete = { onDeleteReminder(reminder.id) }
-                )
+            items(completed.take(5), key = { it.id }) { reminder ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, NovaColors.BorderDim)
+                        .background(NovaColors.VoidBlack)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = reminder.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NovaColors.Muted,
+                        textDecoration = TextDecoration.LineThrough,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { onDeleteReminder(reminder.id) }, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Delete completed reminder",
+                            tint = NovaColors.Muted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
             }
         }
     }
@@ -463,29 +234,6 @@ fun NovaDashboardScreen(
                 onUpdateReminder(target.id, newTitle, newMillis)
                 editingReminder = null
             }
-        )
-    }
-}
-
-@Composable
-private fun NovaControlChip(
-    label: String,
-    active: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .border(1.dp, if (active) NovaColors.SignalRed else NovaColors.BorderDim)
-            .background(if (active) NovaColors.DeepRed.copy(alpha = 0.25f) else NovaColors.VoidBlack)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (active) NovaColors.White else NovaColors.Muted
         )
     }
 }
@@ -537,17 +285,17 @@ private fun ReminderCard(
                     checked = reminder.isEnabled,
                     onCheckedChange = onToggleEnabled,
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = NovaColors.VoidBlack,
+                        checkedThumbColor = NovaColors.TrueBlack,
                         checkedTrackColor = NovaColors.SignalRed,
                         uncheckedThumbColor = NovaColors.Muted,
-                        uncheckedTrackColor = NovaColors.VoidBlack
+                        uncheckedTrackColor = NovaColors.TrueBlack
                     )
                 )
             }
 
             Text(
                 text = reminder.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 color = if (reminder.isEnabled) NovaColors.White else NovaColors.Muted
             )
 
@@ -556,7 +304,7 @@ private fun ReminderCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "$formattedDue (${reminder.timezoneId})",
+                    text = "$formattedDue  •  ${reminder.timezoneId}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = NovaColors.Muted,
                     modifier = Modifier.weight(1f)
@@ -583,37 +331,6 @@ private fun ReminderCard(
                 onCompleted = onComplete,
                 label = "HOLD DONE",
                 modifier = Modifier.fillMaxWidth()
-            )
-        }
-    }
-}
-
-@Composable
-private fun CompletedReminderRow(
-    reminder: Reminder,
-    onDelete: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, NovaColors.BorderDim)
-            .background(NovaColors.VoidBlack)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = reminder.title,
-            style = MaterialTheme.typography.bodyMedium,
-            color = NovaColors.Muted,
-            textDecoration = TextDecoration.LineThrough,
-            modifier = Modifier.weight(1f)
-        )
-        IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
-            Icon(
-                imageVector = Icons.Default.Delete,
-                contentDescription = "Delete completed reminder",
-                tint = NovaColors.Muted,
-                modifier = Modifier.size(16.dp)
             )
         }
     }

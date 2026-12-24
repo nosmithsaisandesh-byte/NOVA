@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,7 +40,11 @@ import com.nosmith.nova.domain.model.Reminder
 import com.nosmith.nova.domain.model.RepeatState
 import com.nosmith.nova.ui.components.HoldToCompleteButton
 import com.nosmith.nova.ui.components.NovaHudFrame
+import com.nosmith.nova.ui.components.NovaPillFrame
+import com.nosmith.nova.ui.components.NovaSegmentedBar
 import com.nosmith.nova.ui.components.NovaStatusTag
+import com.nosmith.nova.ui.components.NovaTerminalFrame
+import com.nosmith.nova.ui.components.NovaWarningTriangle
 import com.nosmith.nova.ui.components.NovaWaveform
 import com.nosmith.nova.ui.theme.NovaColors
 import com.nosmith.nova.voice.SpeechState
@@ -58,9 +61,9 @@ enum class HudVisualState {
 
 /**
  * Adaptive Assistant Interface implementing:
- * - STATE A: STANDBY (compact HUD, subtle red indicator)
- * - STATE B: LISTENING (expanded waveform, live transcription, mic indicator)
- * - STATE C: ALERT (prominent red flyout, countdown, hold-to-complete)
+ * - STATE A: STANDBY (octagonal pill HUD, subtle red indicator)
+ * - STATE B: LISTENING (expanded geometric frame, waveform, live transcription)
+ * - STATE C: ALERT (CHOICE.exe-inspired terminal warning window, warning triangle, segmented bar, hold-to-complete)
  */
 @Composable
 fun NovaAdaptiveHud(
@@ -119,7 +122,7 @@ private fun StandbyHud(
 ) {
     val pulseTransition = rememberInfiniteTransition(label = "standby_pulse")
     val alpha by pulseTransition.animateFloat(
-        initialValue = 0.35f,
+        initialValue = 0.4f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(1400),
@@ -128,57 +131,31 @@ private fun StandbyHud(
         label = "standby_alpha"
     )
 
-    NovaHudFrame(
-        borderColor = if (masterEnabled) NovaColors.SignalRed.copy(alpha = alpha) else NovaColors.Muted,
-        containerColor = NovaColors.Graphite,
+    NovaPillFrame(
+        accentColor = if (masterEnabled) NovaColors.SignalRed.copy(alpha = alpha) else NovaColors.Muted,
+        activeDots = if (masterEnabled) 5 else 1,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = masterEnabled, onClick = onActivateVoice)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .background(
-                        if (masterEnabled) NovaColors.SignalRed.copy(alpha = alpha)
-                        else NovaColors.Muted
-                    )
+        Icon(
+            imageVector = Icons.Default.Mic,
+            contentDescription = "Activate voice capture",
+            tint = if (masterEnabled) NovaColors.SignalRed else NovaColors.Muted,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = if (masterEnabled) "NOVA // STANDBY" else "NOVA // SYSTEM OFF",
+                style = MaterialTheme.typography.labelLarge,
+                color = NovaColors.White
             )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (masterEnabled) "NOVA // STANDBY" else "NOVA // SYSTEM OFF",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = NovaColors.White
-                )
-                Text(
-                    text = if (masterEnabled) {
-                        "TAP TO SPEAK REMINDER COMMAND"
-                    } else {
-                        "ENABLE MASTER SWITCH TO SCHEDULE ALERTS"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NovaColors.Muted
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .border(1.dp, if (masterEnabled) NovaColors.SignalRed else NovaColors.Muted)
-                    .background(NovaColors.VoidBlack)
-                    .padding(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Mic,
-                    contentDescription = "Activate voice capture",
-                    tint = if (masterEnabled) NovaColors.SignalRed else NovaColors.Muted,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            Text(
+                text = if (masterEnabled) "TAP TO ISSUE VOICE REMINDER" else "SYSTEM ARMED: FALSE",
+                style = MaterialTheme.typography.labelSmall,
+                color = NovaColors.Muted
+            )
         }
     }
 }
@@ -233,7 +210,7 @@ private fun ListeningHud(
                     NovaWaveform(rmsLevel = speechState.rmsLevel)
                     Text(
                         text = speechState.partialText.ifEmpty {
-                            "SAY: \"NOVA, REMIND ME TO ... AT 7 PM\""
+                            "> LISTENING: \"NOVA, REMIND ME TO ... AT 7 PM\""
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (speechState.partialText.isNotEmpty()) NovaColors.White else NovaColors.Muted
@@ -242,7 +219,7 @@ private fun ListeningHud(
 
                 is SpeechState.Error -> {
                     Text(
-                        text = speechState.message,
+                        text = "> ${speechState.message}",
                         style = MaterialTheme.typography.bodyLarge,
                         color = NovaColors.SignalRed
                     )
@@ -253,7 +230,7 @@ private fun ListeningHud(
                         Box(
                             modifier = Modifier
                                 .border(1.dp, NovaColors.SignalRed)
-                                .background(NovaColors.VoidBlack)
+                                .background(NovaColors.TrueBlack)
                                 .clickable(onClick = onRetry)
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
@@ -281,10 +258,14 @@ private fun ListeningHud(
     }
 }
 
+/**
+ * Active Reminder Alert — strongest interface element, modeled after CHOICE.exe terminal frame.
+ */
 @Composable
-private fun AlertHud(
+fun AlertHud(
     reminder: Reminder,
-    onComplete: () -> Unit
+    onComplete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     var nowMillis by remember(reminder.id) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(reminder.id) {
@@ -299,58 +280,96 @@ private fun AlertHud(
         .atZone(zone)
         .format(DateTimeFormatter.ofPattern("HH:mm"))
 
-    val deltaSeconds = ((reminder.scheduledAtMillis - nowMillis) / 1000L)
-    val countdownText = when {
-        reminder.repeatState == RepeatState.PRE_ALERT && deltaSeconds > 0 ->
-            "T-${deltaSeconds}S"
-        reminder.repeatCount > 0 ->
-            "REPEAT #${reminder.repeatCount}"
-        else ->
-            "DUE NOW"
+    val deltaSeconds = ((reminder.scheduledAtMillis - nowMillis) / 1000L).coerceAtLeast(0L)
+    val nextRepeatSeconds = reminder.nextAlertAtMillis?.let { ((it - nowMillis) / 1000L).coerceAtLeast(0L) } ?: 0L
+
+    val timerDisplay = if (reminder.repeatState == RepeatState.PRE_ALERT) {
+        String.format("00:00:%02d", deltaSeconds.coerceAtMost(99L))
+    } else {
+        val mins = nextRepeatSeconds / 60L
+        val secs = nextRepeatSeconds % 60L
+        String.format("00:%02d:%02d", mins, secs)
     }
 
-    NovaHudFrame(
-        borderColor = NovaColors.SignalRed,
-        containerColor = NovaColors.DeepRed.copy(alpha = 0.28f),
-        modifier = Modifier.fillMaxWidth()
+    val barProgress = if (reminder.repeatState == RepeatState.PRE_ALERT) {
+        (deltaSeconds.toFloat() / 15f).coerceIn(0.05f, 1f)
+    } else {
+        (nextRepeatSeconds.toFloat() / 120f).coerceIn(0.08f, 1f)
+    }
+
+    NovaTerminalFrame(
+        windowTitle = "NOVA_ALERT.exe",
+        accentColor = NovaColors.SignalRed,
+        containerColor = NovaColors.TrueBlack,
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                NovaStatusTag(
-                    label = if (reminder.repeatState == RepeatState.PRE_ALERT) {
-                        "PRE-ALERT"
-                    } else {
-                        "SYSTEM ALERT"
-                    },
-                    active = true
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                Text(
-                    text = "$formattedDue // $countdownText",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = NovaColors.SignalRed
-                )
-            }
+            NovaWarningTriangle()
 
             Text(
-                text = reminder.title.uppercase(),
-                style = MaterialTheme.typography.headlineMedium,
+                text = "${reminder.title.uppercase()}_",
+                style = MaterialTheme.typography.headlineLarge,
                 color = NovaColors.White
             )
 
-            Spacer(modifier = Modifier.height(2.dp))
+            // Inner telemetry block 1: Schedule status
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, NovaColors.DeepRed)
+                    .background(NovaColors.VoidBlack)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = if (reminder.repeatState == RepeatState.PRE_ALERT) {
+                        "> PRE-ALERT WARNING"
+                    } else {
+                        "> ACTIVE REMINDER // REPEAT #${reminder.repeatCount}"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = NovaColors.SignalRed
+                )
+                Text(
+                    text = "DUE: $formattedDue (${reminder.timezoneId})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = NovaColors.White
+                )
+            }
+
+            // Inner telemetry block 2: Countdown + Segmented bar (Reference 1 style)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, NovaColors.DeepRed)
+                    .background(NovaColors.VoidBlack)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = if (reminder.repeatState == RepeatState.PRE_ALERT) {
+                        "DEADLINE IN"
+                    } else {
+                        "NEXT REPEAT IN"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NovaColors.SignalRed
+                )
+                Text(
+                    text = timerDisplay,
+                    style = MaterialTheme.typography.displayLarge,
+                    color = NovaColors.SignalRed
+                )
+                NovaSegmentedBar(progress = barProgress)
+            }
 
             HoldToCompleteButton(
                 onCompleted = onComplete,
-                label = "HOLD DONE TO SILENCE",
+                label = "HOLD DONE TO TERMINATE",
                 modifier = Modifier.fillMaxWidth()
             )
         }

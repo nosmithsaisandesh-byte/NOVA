@@ -52,12 +52,12 @@ fun HoldToCompleteButton(
 
     Box(
         modifier = modifier
-            .height(48.dp)
+            .height(50.dp)
             .border(
                 width = if (isHolding) 2.dp else 1.dp,
                 color = NovaColors.SignalRed
             )
-            .background(NovaColors.VoidBlack)
+            .background(NovaColors.TrueBlack)
             .semantics {
                 role = Role.Button
                 customActions = listOf(
@@ -86,14 +86,9 @@ fun HoldToCompleteButton(
                                 onCompleted()
                             }
                         }
-                        val released = tryAwaitRelease()
+                        tryAwaitRelease()
                         isHolding = false
-                        if (released && progress.value < 1f) {
-                            animJob.cancel()
-                            scope.launch {
-                                progress.animateTo(0f, animationSpec = tween(180))
-                            }
-                        } else if (!released && progress.value < 1f) {
+                        if (progress.value < 1f) {
                             animJob.cancel()
                             scope.launch {
                                 progress.animateTo(0f, animationSpec = tween(180))
@@ -104,7 +99,6 @@ fun HoldToCompleteButton(
             },
         contentAlignment = Alignment.Center
     ) {
-        // Red progress fill
         Box(
             modifier = Modifier
                 .fillMaxHeight()
@@ -115,9 +109,9 @@ fun HoldToCompleteButton(
 
         val percent = (progress.value * 100).toInt()
         Text(
-            text = if (isHolding) "$label // $percent%" else label,
+            text = if (isHolding) "> $label // $percent%" else "> $label",
             style = MaterialTheme.typography.labelLarge,
-            color = if (progress.value > 0.55f) NovaColors.VoidBlack else NovaColors.White,
+            color = if (progress.value > 0.55f) NovaColors.TrueBlack else NovaColors.White,
             modifier = Modifier.padding(horizontal = 16.dp)
         )
     }
