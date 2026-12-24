@@ -1,10 +1,22 @@
 package com.nosmith.nova.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,6 +25,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -37,8 +50,8 @@ enum class NovaLogoState {
 }
 
 /**
- * Custom fractured cyberpunk N-only insignia for NOVA.
- * Supports animated assembly, pixel fragmentation, signal sync, controlled glitch, and stable idle.
+ * Cyberpunk 2077-style slanted, fractured N-only insignia for NOVA.
+ * Features razor-cut diagonal blades, chromatic under-layer, and multi-state animations.
  */
 @Composable
 fun NovaLogo(
@@ -55,7 +68,7 @@ fun NovaLogo(
     LaunchedEffect(animateEntrance, reducedMotion) {
         if (animateEntrance && !reducedMotion) {
             reveal.snapTo(0f)
-            reveal.animateTo(1f, animationSpec = NovaMotion.revealTween(480))
+            reveal.animateTo(1f, animationSpec = NovaMotion.revealTween(520))
         } else {
             reveal.snapTo(1f)
         }
@@ -66,7 +79,7 @@ fun NovaLogo(
         if (logoState == NovaLogoState.GLITCH || logoState == NovaLogoState.SYNCING) {
             while (true) {
                 glitchTick++
-                delay(if (logoState == NovaLogoState.GLITCH) 140L else 260L)
+                delay(if (logoState == NovaLogoState.GLITCH) 110L else 220L)
             }
         } else {
             glitchTick = 0
@@ -78,108 +91,101 @@ fun NovaLogo(
         val h = this.size.height
         val p = reveal.value
 
-        val fragSpread = when {
+        val slant = w * 0.11f
+        val frag = when {
             reducedMotion -> 0f
             logoState == NovaLogoState.FRAGMENTED -> w * 0.08f
-            logoState == NovaLogoState.GLITCH -> if (glitchTick % 3 == 0) w * 0.045f else 0f
-            else -> (1f - p) * w * 0.12f
+            logoState == NovaLogoState.GLITCH -> if (glitchTick % 2 == 0) w * 0.04f else 0f
+            else -> (1f - p) * w * 0.14f
         }
-        val chromaShift = when {
+        val chroma = when {
             reducedMotion -> 0f
-            logoState == NovaLogoState.GLITCH -> if (glitchTick % 2 == 0) 2.dp.toPx() else -1.5.dp.toPx()
-            logoState == NovaLogoState.SYNCING -> 1.2.dp.toPx()
-            else -> 0f
+            logoState == NovaLogoState.GLITCH -> if (glitchTick % 2 == 0) 2.5.dp.toPx() else -2.dp.toPx()
+            logoState == NovaLogoState.SYNCING -> 1.4.dp.toPx()
+            else -> 0.8.dp.toPx()
         }
 
-        val lx = w * 0.14f
-        val rx = w * 0.86f
-        val ty = h * 0.13f
+        val lx = w * 0.15f
+        val rx = w * 0.72f
+        val ty = h * 0.12f
         val my = h * 0.50f
-        val by = h * 0.87f
+        val by = h * 0.88f
         val bw = w * 0.15f
-        val gap = h * 0.045f
+        val gap = h * 0.035f
 
-        // Chromatic shadow ghost during glitch/sync
-        if (chromaShift != 0f) {
-            val ghost = Path().apply {
-                moveTo(lx + chromaShift, ty)
-                lineTo(lx + bw + chromaShift, ty)
-                lineTo(rx + chromaShift, by)
-                lineTo(rx - bw + chromaShift, by)
-                close()
-            }
-            drawPath(ghost, color = NovaColors.DeepRed.copy(alpha = 0.65f))
-        }
-
-        // Left upper chamfered pillar
-        val leftUpper = Path().apply {
-            moveTo(lx - fragSpread, ty)
-            lineTo(lx + bw - fragSpread, ty)
-            lineTo(lx + bw + w * 0.03f - fragSpread, ty + h * 0.07f)
-            lineTo(lx + bw - fragSpread, my - gap)
-            lineTo(lx - fragSpread, my - gap)
+        // Chromatic shadow under-layer
+        val shadowPath = Path().apply {
+            moveTo(lx + slant + chroma, ty)
+            lineTo(lx + slant + bw + chroma, ty)
+            lineTo(lx + bw + chroma, by)
+            lineTo(lx + chroma, by)
             close()
         }
-        drawPath(leftUpper, color = accentColor.copy(alpha = p))
+        drawPath(shadowPath, color = NovaColors.DeepRed.copy(alpha = 0.68f * p))
 
-        // Left lower pillar
+        // Left slanted pillar (lower + upper fractured)
         val leftLower = Path().apply {
-            moveTo(lx, my + gap + fragSpread * 0.5f)
-            lineTo(lx + bw, my + gap + fragSpread * 0.5f)
-            lineTo(lx + bw, by)
-            lineTo(lx, by)
+            moveTo(lx - frag, by)
+            lineTo(lx + bw * 0.45f - frag, my + gap)
+            lineTo(lx + bw * 1.45f - frag, my + gap)
+            lineTo(lx + bw - frag, by)
             close()
         }
         drawPath(leftLower, color = accentColor.copy(alpha = p))
 
-        // Upper razor diagonal segment (White)
-        if (p > 0.2f) {
+        val leftUpper = Path().apply {
+            moveTo(lx + bw * 0.55f, my - gap)
+            lineTo(lx + slant, ty - frag)
+            lineTo(lx + slant + bw, ty - frag)
+            lineTo(lx + bw * 1.55f, my - gap)
+            close()
+        }
+        drawPath(leftUpper, color = accentColor.copy(alpha = p))
+
+        // Razor diagonal blade (White upper + Signal Red lower)
+        if (p > 0.22f) {
             val diagUpper = Path().apply {
-                moveTo(lx + bw * 0.55f, ty)
-                lineTo(lx + bw * 1.45f, ty)
-                lineTo(w * 0.56f, my - gap * 0.3f)
-                lineTo(w * 0.42f, my - gap * 0.3f)
+                moveTo(lx + slant + bw * 0.65f, ty)
+                lineTo(lx + slant + bw * 1.65f, ty)
+                lineTo(w * 0.56f, my - gap * 0.2f)
+                lineTo(w * 0.42f, my - gap * 0.2f)
                 close()
             }
             drawPath(diagUpper, color = NovaColors.White.copy(alpha = p))
         }
 
-        // Lower razor diagonal segment (Signal Red)
-        if (p > 0.35f) {
+        if (p > 0.36f) {
             val diagLower = Path().apply {
-                moveTo(w * 0.46f + fragSpread * 0.4f, my + gap * 0.4f)
-                lineTo(w * 0.60f + fragSpread * 0.4f, my + gap * 0.4f)
+                moveTo(w * 0.45f + frag * 0.4f, my + gap * 0.5f)
+                lineTo(w * 0.59f + frag * 0.4f, my + gap * 0.5f)
+                lineTo(rx + bw * 0.45f, by)
                 lineTo(rx - bw * 0.55f, by)
-                lineTo(rx - bw * 1.45f, by)
                 close()
             }
             drawPath(diagLower, color = accentColor.copy(alpha = p))
         }
 
-        // Right upper pillar
-        if (p > 0.45f) {
+        // Right slanted pillar (White top wing + Red lower anchor)
+        if (p > 0.48f) {
             val rightUpper = Path().apply {
-                moveTo(rx - bw + fragSpread, ty)
-                lineTo(rx + fragSpread, ty)
-                lineTo(rx + fragSpread, my - gap)
-                lineTo(rx - bw + fragSpread, my - gap)
+                moveTo(rx + bw * 0.55f + frag, my - gap)
+                lineTo(rx + slant + frag, ty)
+                lineTo(rx + slant + bw + frag, ty)
+                lineTo(rx + bw * 1.55f + frag, my - gap)
                 close()
             }
-            drawPath(rightUpper, color = accentColor.copy(alpha = p))
+            drawPath(rightUpper, color = NovaColors.White.copy(alpha = p * 0.95f))
 
-            // Right lower chamfered anchor (White)
             val rightLower = Path().apply {
-                moveTo(rx - bw - w * 0.03f, my + gap)
-                lineTo(rx, my + gap)
-                lineTo(rx, by)
-                lineTo(rx - bw, by)
-                lineTo(rx - bw - w * 0.03f, by - h * 0.07f)
+                moveTo(rx, by)
+                lineTo(rx + bw * 0.45f, my + gap)
+                lineTo(rx + bw * 1.45f, my + gap)
+                lineTo(rx + bw, by)
                 close()
             }
-            drawPath(rightLower, color = NovaColors.White.copy(alpha = p * 0.92f))
+            drawPath(rightLower, color = accentColor.copy(alpha = p))
         }
 
-        // Scanline cut across center during glitch
         if (logoState == NovaLogoState.GLITCH && glitchTick % 2 == 0) {
             drawLine(
                 color = NovaColors.TrueBlack,
@@ -189,25 +195,99 @@ fun NovaLogo(
             )
         }
 
-        // Corner industrial bracket ticks
-        val b = w * 0.16f
-        val stroke = 1.1.dp.toPx()
-        val bracketColor = accentColor.copy(alpha = 0.45f * p)
+        // Corner HUD ticks
+        val b = w * 0.14f
         drawPath(
             path = Path().apply {
                 moveTo(0f, b); lineTo(0f, 0f); lineTo(b, 0f)
                 moveTo(w - b, h); lineTo(w, h); lineTo(w, h - b)
             },
-            color = bracketColor,
-            style = Stroke(width = stroke)
+            color = accentColor.copy(alpha = 0.45f * p),
+            style = Stroke(width = 1.1.dp.toPx())
         )
+    }
+}
+
+/**
+ * Cyberpunk 2077 boot sequence played right when the app opens.
+ */
+@Composable
+fun NovaBootSequence(
+    visible: Boolean,
+    onFinished: () -> Unit
+) {
+    val reducedMotion = rememberReducedMotion()
+    var stage by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(visible, reducedMotion) {
+        if (!visible) return@LaunchedEffect
+        if (reducedMotion) {
+            delay(180L)
+            onFinished()
+            return@LaunchedEffect
+        }
+        stage = 1 // ASSEMBLING
+        delay(320L)
+        stage = 2 // GLITCH
+        delay(260L)
+        stage = 3 // SYNCING
+        delay(360L)
+        onFinished()
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        exit = fadeOut(NovaMotion.fastTween(220)) + scaleOut(
+            targetScale = 1.06f,
+            animationSpec = NovaMotion.fastTween(220)
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(NovaColors.TrueBlack),
+            contentAlignment = Alignment.Center
+        ) {
+            NovaPixelNetworkBackground()
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.novaGlitchPhysics(stage == 2)
+            ) {
+                NovaLogo(
+                    size = 112.dp,
+                    animateEntrance = true,
+                    logoState = when (stage) {
+                        1 -> NovaLogoState.ASSEMBLING
+                        2 -> NovaLogoState.GLITCH
+                        else -> NovaLogoState.SYNCING
+                    }
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                NovaTextDecoder(
+                    text = "NOVA // NOSMITH.EXE",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = NovaColors.White,
+                    decodeKey = stage
+                )
+                Text(
+                    text = when (stage) {
+                        1 -> "ASSEMBLING NEURAL SHELL..."
+                        2 -> "CALIBRATING SIGNAL..."
+                        else -> "SYSTEM ARMED // READY"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NovaColors.SignalRed
+                )
+            }
+        }
     }
 }
 
 /**
  * Subtle connecting-pixel background that drifts and periodically organizes
  * into a dot-matrix N constellation behind the interface.
- * Frame-synchronized via withFrameNanos with zero per-frame allocations.
  */
 @Composable
 fun NovaPixelNetworkBackground(

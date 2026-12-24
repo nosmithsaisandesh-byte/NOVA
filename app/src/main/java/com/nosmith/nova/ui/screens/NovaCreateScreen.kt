@@ -130,7 +130,7 @@ fun NovaCreateScreen(
                         onValueChange = { taskTitle = it },
                         placeholder = {
                             Text(
-                                text = "E.G. CARRY FOOD",
+                                text = "E.G. SUBMIT ARCHITECTURE BRIEF",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = NovaColors.Muted
                             )

@@ -7,29 +7,30 @@
     <path
         android:fillColor="#000000"
         android:pathData="M0,0h108v108h-108z" />
-    <!-- Chromatic shadow offset (Deep Red) -->
+    <!-- Cyberpunk 2077 slanted razor-cut N insignia -->
+    <!-- Deep Red chromatic under-layer -->
     <path
         android:fillColor="#850D20"
-        android:pathData="M31,79 L31,56 L39,56 L39,79 Z M69,50 L69,29 L77,29 L77,50 Z" />
-    <!-- Fractured Left Pillar (Upper + Lower segments with digital break) -->
+        android:pathData="M24,80 L32,28 L42,28 L34,80 Z M66,80 L74,28 L84,28 L76,80 Z" />
+    <!-- Left slanted pillar (upper & lower fractured segments) -->
     <path
         android:fillColor="#FF263D"
-        android:pathData="M29,29 L39,29 L41,34 L41,51 L29,51 Z" />
+        android:pathData="M22,80 L26,56 L36,56 L32,80 Z" />
     <path
         android:fillColor="#FF263D"
-        android:pathData="M29,56 L39,56 L39,79 L29,79 Z" />
-    <!-- Razor Segmented Diagonal Slash (White + Red core) -->
+        android:pathData="M27,51 L31,26 L41,26 L37,51 Z" />
+    <!-- Razor diagonal blade (White upper + Signal Red lower) -->
     <path
         android:fillColor="#F2F2F2"
-        android:pathData="M35,29 L44,29 L58,51 L49,51 Z" />
+        android:pathData="M35,26 L45,26 L56,52 L46,52 Z" />
     <path
         android:fillColor="#FF263D"
-        android:pathData="M51,55 L60,55 L74,79 L65,79 Z" />
-    <!-- Fractured Right Pillar (Upper chamfered wing + Lower anchor) -->
-    <path
-        android:fillColor="#FF263D"
-        android:pathData="M69,29 L79,29 L79,52 L69,52 Z" />
+        android:pathData="M48,55 L58,55 L69,80 L59,80 Z" />
+    <!-- Right slanted pillar (White top wing + Red lower anchor) -->
     <path
         android:fillColor="#F2F2F2"
-        android:pathData="M67,57 L79,57 L79,79 L69,79 L67,74 Z" />
+        android:pathData="M71,52 L75,26 L86,26 L82,52 Z" />
+    <path
+        android:fillColor="#FF263D"
+        android:pathData="M67,80 L71,56 L81,56 L77,80 Z" />
 </vector>

@@ -261,7 +261,7 @@ fun FloatingVoiceHud(
                         NovaWaveform(rmsLevel = speechState.rmsLevel, modifier = Modifier.height(34.dp))
                         Text(
                             text = speechState.partialText.ifEmpty {
-                                "> SAY: \"HEY NOVA, SET ME A REMINDER TO CARRY FOOD AT 8 PM\""
+                                "> SAY: \"HEY NOVA, REMIND ME TO REVIEW DEPLOYMENT AT 8 PM\""
                             },
                             style = MaterialTheme.typography.bodyLarge,
                             color = if (speechState.partialText.isNotEmpty()) NovaColors.White else NovaColors.Muted

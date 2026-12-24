@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -453,10 +454,10 @@ fun NovaStretchySegmentedBar(
 }
 
 /**
- * 12. Reference-inspired Floating Bending Tab Bar:
- * - Remains in pressed state for the entire finger hold, releasing only on UP or CANCEL/EXIT.
- * - Fires action once on valid release inside bounds (never repeatedly while holding).
- * - Floats higher from the bottom edge with subtle depth and Signal Red rim lighting.
+ * 12. iOS / Instagram-inspired Floating Glass Bending & Drag-Stretching Navbar:
+ * - Holding anywhere on the bar keeps it continuously bent around your finger.
+ * - Dragging horizontally stretches the translucent highlight pill elastically and tracks your finger.
+ * - Releasing snaps to the target tab and un-bends with spring physics.
  */
 @Composable
 fun NovaMorphingTabBar(
@@ -470,29 +471,43 @@ fun NovaMorphingTabBar(
 ) {
     val reducedMotion = rememberReducedMotion()
     var tapXRatio by remember { mutableFloatStateOf(0.5f) }
-    var pressedItemIndex by remember { mutableIntStateOf(-1) } // -1 none, 0..N-1 tab, 99 mic
+    var isBarHeld by remember { mutableStateOf(false) }
+    var isMicHeld by remember { mutableStateOf(false) }
+    var isDraggingTrack by remember { mutableStateOf(false) }
+    var dragRatio by remember { mutableFloatStateOf(0f) }
+    var dragStretchPx by remember { mutableFloatStateOf(0f) }
 
-    val isPressed = pressedItemIndex != -1
     val bendStrength by animateFloatAsState(
-        targetValue = if (isPressed && !reducedMotion) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMedium),
+        targetValue = if ((isBarHeld || isMicHeld) && !reducedMotion) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMedium),
         label = "tab_bend"
+    )
+
+    val stretchFactor by animateFloatAsState(
+        targetValue = if (isDraggingTrack && !reducedMotion) {
+            (1f + (abs(dragStretchPx) / 90f).coerceIn(0.18f, 0.52f))
+        } else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow),
+        label = "pill_stretch"
     )
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 14.dp, end = 14.dp, bottom = 14.dp, top = 4.dp)
+            .padding(start = 14.dp, end = 14.dp, bottom = 16.dp, top = 4.dp)
             .drawBehind {
                 val w = size.width
                 val h = size.height
-                val tapX = (w * tapXRatio).coerceIn(w * 0.12f, w * 0.88f)
-                val bendPx = 8.dp.toPx() * bendStrength
-                val spread = w * 0.18f
+                val r = 26.dp.toPx().coerceAtMost(h * 0.48f)
+                val tapX = (w * tapXRatio).coerceIn(r, w - r)
+                val bendPx = 10.dp.toPx() * bendStrength
+                val spread = w * 0.20f
 
                 val path = Path().apply {
-                    moveTo(0f, 0f)
-                    lineTo((tapX - spread).coerceAtLeast(0f), 0f)
+                    moveTo(r, 0f)
+                    val leftJoin = (tapX - spread).coerceAtLeast(r)
+                    val rightJoin = (tapX + spread).coerceAtMost(w - r)
+                    lineTo(leftJoin, 0f)
                     cubicTo(
                         tapX - spread * 0.45f, 0f,
                         tapX - spread * 0.35f, bendPx,
@@ -501,128 +516,157 @@ fun NovaMorphingTabBar(
                     cubicTo(
                         tapX + spread * 0.35f, bendPx,
                         tapX + spread * 0.45f, 0f,
-                        (tapX + spread).coerceAtMost(w), 0f
+                        rightJoin, 0f
                     )
-                    lineTo(w, 0f)
-                    lineTo(w, h)
-                    lineTo(0f, h)
+                    lineTo(w - r, 0f)
+                    quadraticTo(w, 0f, w, r)
+                    lineTo(w, h - r)
+                    quadraticTo(w, h, w - r, h)
+                    lineTo(r, h)
+                    quadraticTo(0f, h, 0f, h - r)
+                    lineTo(0f, r)
+                    quadraticTo(0f, 0f, r, 0f)
                     close()
                 }
-                drawPath(path, color = Color(0xE0090909))
+                drawPath(path, color = Color(0xE60B0B0B))
                 drawPath(
                     path = path,
-                    color = NovaColors.SignalRed.copy(alpha = 0.42f + 0.48f * bendStrength),
-                    style = Stroke(width = 1.2.dp.toPx())
+                    color = NovaColors.SignalRed.copy(alpha = 0.42f + 0.50f * bendStrength),
+                    style = Stroke(width = 1.25.dp.toPx())
                 )
-                if (bendStrength > 0.05f) {
+                if (bendStrength > 0.04f) {
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                NovaColors.SignalRed.copy(alpha = 0.28f * bendStrength),
+                                NovaColors.SignalRed.copy(alpha = 0.32f * bendStrength),
                                 Color.Transparent
                             ),
                             center = Offset(tapX, h * 0.5f),
-                            radius = spread * 1.1f
+                            radius = spread * 1.15f
                         ),
-                        radius = spread * 1.1f,
+                        radius = spread * 1.15f,
                         center = Offset(tapX, h * 0.5f)
                     )
                 }
             }
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        BoxWithConstraints(modifier = Modifier.weight(1f)) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .height(44.dp)
+                .pointerInput(labels.size, selectedIndex) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        isBarHeld = true
+                        isDraggingTrack = false
+                        dragStretchPx = 0f
+                        val startX = down.position.x
+                        var lastX = startX
+                        dragRatio = (startX / w).coerceIn(0f, 1f)
+                        tapXRatio = (dragRatio * 0.78f).coerceIn(0.08f, 0.78f)
+                        haptics?.pulseButtonPress()
+
+                        var releasedValid = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                releasedValid = !change.isConsumed
+                                break
+                            }
+                            val dx = change.position.x - lastX
+                            lastX = change.position.x
+                            val totalMove = abs(lastX - startX)
+                            if (totalMove > 10f) {
+                                isDraggingTrack = true
+                                dragStretchPx = (dragStretchPx * 0.5f + dx * 2.2f).coerceIn(-90f, 90f)
+                            }
+                            dragRatio = (lastX / w).coerceIn(0f, 1f)
+                            tapXRatio = (dragRatio * 0.78f).coerceIn(0.08f, 0.78f)
+                        }
+
+                        isBarHeld = false
+                        isDraggingTrack = false
+                        dragStretchPx = 0f
+                        if (releasedValid) {
+                            val target = (dragRatio * labels.size).toInt().coerceIn(0, labels.lastIndex)
+                            if (target != selectedIndex) {
+                                haptics?.pulseTick()
+                            } else {
+                                haptics?.pulseButtonRelease()
+                            }
+                            onSelect(target)
+                        } else {
+                            haptics?.pulseButtonRelease()
+                        }
+                    }
+                }
+        ) {
             val tabWidth = maxWidth / labels.size.coerceAtLeast(1)
+            val stretchedWidth = (tabWidth * stretchFactor).coerceAtMost(maxWidth)
+            val targetOffset = if (isDraggingTrack) {
+                ((maxWidth - stretchedWidth) * dragRatio).coerceIn(0.dp, maxWidth - stretchedWidth)
+            } else {
+                tabWidth * selectedIndex
+            }
             val indicatorOffset by animateDpAsState(
-                targetValue = tabWidth * selectedIndex,
-                animationSpec = NovaMotion.snappySpring(),
+                targetValue = targetOffset,
+                animationSpec = if (isDraggingTrack) {
+                    spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessHigh)
+                } else {
+                    NovaMotion.snappySpring()
+                },
                 label = "morph_tab_offset"
             )
 
+            // iOS-style translucent stretchy glass pill highlight
             Box(
                 modifier = Modifier
                     .offset(x = indicatorOffset)
-                    .width(tabWidth)
+                    .width(stretchedWidth)
                     .height(44.dp)
-                    .padding(horizontal = 3.dp)
-                    .border(1.5.dp, NovaColors.SignalRed)
-                    .background(NovaColors.DeepRed.copy(alpha = 0.36f))
+                    .padding(horizontal = 2.dp, vertical = 2.dp)
+                    .background(
+                        color = NovaColors.DeepRed.copy(alpha = if (isBarHeld) 0.55f else 0.38f),
+                        shape = RoundedCornerShape(20.dp)
+                    )
+                    .border(
+                        width = if (isBarHeld) 1.5.dp else 1.dp,
+                        color = NovaColors.SignalRed,
+                        shape = RoundedCornerShape(20.dp)
+                    )
             )
 
             Row(modifier = Modifier.fillMaxWidth()) {
                 labels.forEachIndexed { index, label ->
                     val selected = index == selectedIndex
-                    val itemPressed = pressedItemIndex == index
-                    val itemScale by animateFloatAsState(
-                        targetValue = if (itemPressed && !reducedMotion) 0.94f else 1f,
-                        animationSpec = NovaMotion.snappySpring(),
-                        label = "tab_item_scale"
-                    )
+                    val highlighted = if (isDraggingTrack) {
+                        (dragRatio * labels.size).toInt().coerceIn(0, labels.lastIndex) == index
+                    } else {
+                        selected
+                    }
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
-                            .graphicsLayer {
-                                scaleX = itemScale
-                                scaleY = itemScale
-                            }
-                            .background(
-                                if (itemPressed) NovaColors.SignalRed.copy(alpha = 0.16f)
-                                else Color.Transparent
-                            )
-                            .pointerInput(index, labels.size) {
-                                awaitEachGesture {
-                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                    tapXRatio = ((index + 0.5f) / labels.size.toFloat()).coerceIn(0.1f, 0.78f)
-                                    pressedItemIndex = index
-                                    haptics?.pulseButtonPress()
-
-                                    var releasedInside = false
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                        val inside = change.position.x in 0f..size.width.toFloat() &&
-                                            change.position.y in 0f..size.height.toFloat()
-                                        if (!change.pressed) {
-                                            releasedInside = inside && !change.isConsumed
-                                            break
-                                        }
-                                        if (!inside || change.isConsumed) {
-                                            pressedItemIndex = -1
-                                        } else {
-                                            pressedItemIndex = index
-                                        }
-                                    }
-                                    pressedItemIndex = -1
-                                    if (releasedInside) {
-                                        haptics?.pulseTick()
-                                        onSelect(index)
-                                    } else {
-                                        haptics?.pulseButtonRelease()
-                                    }
-                                }
-                            },
+                            .height(44.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = when {
-                                itemPressed -> NovaColors.SignalRed
-                                selected -> NovaColors.White
-                                else -> NovaColors.Muted
-                            }
+                            color = if (highlighted) NovaColors.White else NovaColors.Muted
                         )
                     }
                 }
             }
         }
 
-        val micPressed = pressedItemIndex == 99
         val micScale by animateFloatAsState(
-            targetValue = if (micPressed && !reducedMotion) 0.94f else 1f,
+            targetValue = if (isMicHeld && !reducedMotion) 0.93f else 1f,
             animationSpec = NovaMotion.snappySpring(),
             label = "mic_scale"
         )
@@ -633,22 +677,24 @@ fun NovaMorphingTabBar(
                     scaleX = micScale
                     scaleY = micScale
                 }
-                .border(
-                    width = if (isMicActive || micPressed) 2.dp else 1.dp,
-                    color = NovaColors.SignalRed
-                )
                 .background(
-                    when {
+                    color = when {
                         isMicActive -> NovaColors.SignalRed
-                        micPressed -> NovaColors.DeepRed.copy(alpha = 0.65f)
-                        else -> NovaColors.DeepRed.copy(alpha = 0.32f)
-                    }
+                        isMicHeld -> NovaColors.DeepRed.copy(alpha = 0.7f)
+                        else -> NovaColors.DeepRed.copy(alpha = 0.36f)
+                    },
+                    shape = RoundedCornerShape(20.dp)
+                )
+                .border(
+                    width = if (isMicActive || isMicHeld) 1.8.dp else 1.dp,
+                    color = NovaColors.SignalRed,
+                    shape = RoundedCornerShape(20.dp)
                 )
                 .pointerInput(isMicActive) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         tapXRatio = 0.90f
-                        pressedItemIndex = 99
+                        isMicHeld = true
                         haptics?.pulseButtonPress()
 
                         var releasedInside = false
@@ -661,15 +707,17 @@ fun NovaMorphingTabBar(
                                 releasedInside = inside && !change.isConsumed
                                 break
                             }
-                            pressedItemIndex = if (inside && !change.isConsumed) 99 else -1
+                            isMicHeld = inside && !change.isConsumed
                         }
-                        pressedItemIndex = -1
+                        isMicHeld = false
                         if (releasedInside) {
                             onMicTap()
+                        } else {
+                            haptics?.pulseButtonRelease()
                         }
                     }
                 }
-                .padding(horizontal = 15.dp),
+                .padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(

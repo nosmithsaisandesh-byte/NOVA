@@ -40,6 +40,7 @@ import com.nosmith.nova.haptics.NovaHapticsEngine
 import com.nosmith.nova.notification.NovaTtsVoiceOption
 import com.nosmith.nova.notification.NovaVoiceAudit
 import com.nosmith.nova.notification.NovaVoiceProfile
+import com.nosmith.nova.ui.components.NovaBootSequence
 import com.nosmith.nova.ui.components.NovaLogo
 import com.nosmith.nova.ui.components.NovaLogoState
 import com.nosmith.nova.ui.components.NovaMorphingTabBar
@@ -127,6 +128,7 @@ fun NovaAppShell(
     // 0 = HUD (Dashboard), 1 = + ARM (Create), 2 = SYS (Settings), 3 = CREATOR
     var selectedTab by remember { mutableIntStateOf(0) }
     var showCreatorPage by remember { mutableStateOf(false) }
+    var showBootSequence by remember { mutableStateOf(true) }
     var sidePopupDismissedId by remember { mutableIntStateOf(-1) }
     val tabs = remember { listOf("HUD", "+ ARM", "SYS") }
     val completedCount = remember(reminders) { reminders.count { it.isCompleted } }
@@ -334,6 +336,11 @@ fun NovaAppShell(
                 )
             }
         }
+
+        NovaBootSequence(
+            visible = showBootSequence,
+            onFinished = { showBootSequence = false }
+        )
     }
 }
 

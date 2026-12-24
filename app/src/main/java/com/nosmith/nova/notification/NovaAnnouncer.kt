@@ -115,7 +115,7 @@ class NovaAnnouncer(
     }
 
     fun testVoice(onFinished: (() -> Unit)? = null) {
-        announceReminder("Carry food", onFinished)
+        announceReminder("Review system deployment", onFinished)
     }
 
     fun auditVoices(): NovaVoiceAudit {
