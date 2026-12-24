@@ -41,6 +41,7 @@ import com.nosmith.nova.notification.NovaTtsVoiceOption
 import com.nosmith.nova.notification.NovaVoiceAudit
 import com.nosmith.nova.notification.NovaVoiceProfile
 import com.nosmith.nova.ui.components.NovaLogo
+import com.nosmith.nova.ui.components.NovaLogoState
 import com.nosmith.nova.ui.components.NovaMorphingTabBar
 import com.nosmith.nova.ui.components.NovaPixelNetworkBackground
 import com.nosmith.nova.ui.components.NovaStatusTag
@@ -145,7 +146,11 @@ fun NovaAppShell(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    NovaLogo(size = 28.dp, animateEntrance = true)
+                    NovaLogo(
+                        size = 30.dp,
+                        animateEntrance = true,
+                        logoState = if (activeAlert != null) NovaLogoState.GLITCH else NovaLogoState.STABLE_IDLE
+                    )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(
                         modifier = Modifier

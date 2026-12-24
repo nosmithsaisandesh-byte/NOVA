@@ -2,7 +2,13 @@ package com.nosmith.nova.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -33,13 +39,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
@@ -438,5 +448,183 @@ fun NovaToastStack(
                 )
             }
         }
+    }
+}
+
+/**
+ * 18. Specular diagonal light-sweep sheen across dark metallic HUD surfaces.
+ */
+fun Modifier.novaLightSweep(
+    enabled: Boolean = true,
+    periodMillis: Int = 3400
+): Modifier = composed {
+    val reducedMotion = rememberReducedMotion()
+    if (!enabled || reducedMotion) return@composed this
+
+    val transition = rememberInfiniteTransition(label = "nova_light_sweep")
+    val progress by transition.animateFloat(
+        initialValue = -0.5f,
+        targetValue = 1.5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = periodMillis, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "sweep_progress"
+    )
+
+    this.drawWithContent {
+        drawContent()
+        val w = size.width
+        val h = size.height
+        val bandW = w * 0.35f
+        val startX = w * progress - bandW
+        val brush = Brush.linearGradient(
+            colors = listOf(
+                Color.Transparent,
+                NovaColors.White.copy(alpha = 0.055f),
+                NovaColors.SignalRed.copy(alpha = 0.075f),
+                Color.Transparent
+            ),
+            start = Offset(startX, 0f),
+            end = Offset(startX + bandW, h)
+        )
+        drawRect(brush = brush)
+    }
+}
+
+/**
+ * 19. Real Cyberpunk Glitch Physics:
+ * Horizontal scan displacement, pixel tearing slices, RGB/chromatic edge split,
+ * and spring recovery back to stable integrity.
+ */
+fun Modifier.novaGlitchPhysics(isGlitching: Boolean): Modifier = composed {
+    val reducedMotion = rememberReducedMotion()
+    if (reducedMotion) return@composed this
+
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(isGlitching) {
+        if (isGlitching) {
+            while (true) {
+                tick++
+                delay(65L)
+            }
+        } else {
+            tick = 0
+        }
+    }
+
+    val targetShift = if (isGlitching) {
+        when (tick % 4) {
+            0 -> -5f
+            1 -> 6f
+            2 -> -3f
+            else -> 4f
+        }
+    } else 0f
+
+    val offsetX by animateFloatAsState(
+        targetValue = targetShift,
+        animationSpec = NovaMotion.impactSpring(),
+        label = "glitch_offset_x"
+    )
+
+    this
+        .graphicsLayer { translationX = offsetX }
+        .drawWithContent {
+            drawContent()
+            if (isGlitching) {
+                val h = size.height
+                val w = size.width
+                val sliceY1 = h * ((tick * 0.29f) % 0.8f)
+                val sliceY2 = h * ((tick * 0.53f + 0.2f) % 0.85f)
+                // Horizontal pixel-tear displacement bands
+                drawRect(
+                    color = NovaColors.SignalRed.copy(alpha = 0.16f),
+                    topLeft = Offset(0f, sliceY1),
+                    size = Size(w, 4.dp.toPx())
+                )
+                drawRect(
+                    color = NovaColors.White.copy(alpha = 0.12f),
+                    topLeft = Offset(0f, sliceY2),
+                    size = Size(w * 0.72f, 2.dp.toPx())
+                )
+                // Chromatic edge split line
+                drawLine(
+                    color = NovaColors.SignalRed.copy(alpha = 0.55f),
+                    start = Offset(0f, sliceY1),
+                    end = Offset(w, sliceY1),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+        }
+}
+
+/**
+ * 20. Instagram-style dark cyberpunk Skeleton Shimmer Card for loading / hydration states.
+ */
+@Composable
+fun NovaSkeletonCard(
+    modifier: Modifier = Modifier
+) {
+    val reducedMotion = rememberReducedMotion()
+    val transition = rememberInfiniteTransition(label = "nova_skeleton")
+    val shimmerX by transition.animateFloat(
+        initialValue = -0.4f,
+        targetValue = 1.4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "skeleton_shimmer"
+    )
+
+    val baseBrush = if (reducedMotion) {
+        Brush.linearGradient(listOf(NovaColors.Graphite, NovaColors.Graphite))
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0xFF101010),
+                Color(0xFF1E1E1E),
+                NovaColors.DeepRed.copy(alpha = 0.22f),
+                Color(0xFF1E1E1E),
+                Color(0xFF101010)
+            ),
+            start = Offset(shimmerX * 600f - 200f, 0f),
+            end = Offset(shimmerX * 600f + 200f, 120f)
+        )
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .border(1.dp, NovaColors.BorderDim)
+            .background(NovaColors.TrueBlack)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .width(110.dp)
+                .height(14.dp)
+                .background(baseBrush)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.75f)
+                .height(22.dp)
+                .background(baseBrush)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.50f)
+                .height(12.dp)
+                .background(baseBrush)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .background(baseBrush)
+        )
     }
 }

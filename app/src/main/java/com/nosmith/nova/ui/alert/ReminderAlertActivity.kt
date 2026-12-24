@@ -16,7 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -25,12 +29,16 @@ import androidx.lifecycle.lifecycleScope
 import com.nosmith.nova.NovaApplication
 import com.nosmith.nova.scheduler.ReminderScheduler
 import com.nosmith.nova.ui.components.NovaLogo
+import com.nosmith.nova.ui.components.NovaLogoState
 import com.nosmith.nova.ui.components.NovaPixelNetworkBackground
+import com.nosmith.nova.ui.components.novaGlitchPhysics
+import com.nosmith.nova.ui.components.novaLightSweep
 import com.nosmith.nova.ui.hud.NovaAdaptiveHud
 import com.nosmith.nova.ui.theme.NovaColors
 import com.nosmith.nova.ui.theme.NovaTheme
 import com.nosmith.nova.ui.theme.ProvideNovaMotion
 import com.nosmith.nova.voice.SpeechState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -56,6 +64,13 @@ class ReminderAlertActivity : ComponentActivity() {
                     .collectAsStateWithLifecycle(initialValue = null)
 
                 ProvideNovaMotion(userReducedMotion = reducedMotion) {
+                    var isGlitching by remember { mutableStateOf(false) }
+                    LaunchedEffect(activeAlert?.id, activeAlert?.repeatCount) {
+                        isGlitching = true
+                        delay(260L)
+                        isGlitching = false
+                    }
+
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -67,11 +82,16 @@ class ReminderAlertActivity : ComponentActivity() {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .align(Alignment.Center)
+                                .novaGlitchPhysics(isGlitching)
                                 .padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                NovaLogo(size = 34.dp, animateEntrance = true)
+                                NovaLogo(
+                                    size = 38.dp,
+                                    animateEntrance = true,
+                                    logoState = if (isGlitching) NovaLogoState.GLITCH else NovaLogoState.SYNCING
+                                )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(

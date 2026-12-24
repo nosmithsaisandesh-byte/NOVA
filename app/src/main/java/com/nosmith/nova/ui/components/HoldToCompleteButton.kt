@@ -95,6 +95,7 @@ fun HoldToCompleteButton(
     Box(
         modifier = modifier
             .novaImpactShake(shakeTrigger)
+            .novaLightSweep(enabled = enabled && !isHolding && !interruptedFlash)
             .height(50.dp)
             .border(
                 width = if ((isHolding && enabled) || interruptedFlash) 2.dp else 1.dp,

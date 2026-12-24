@@ -53,11 +53,13 @@ import com.nosmith.nova.ui.components.NovaDotMatrixReveal
 import com.nosmith.nova.ui.components.NovaHudFrame
 import com.nosmith.nova.ui.components.NovaSectionHeader
 import com.nosmith.nova.ui.components.NovaSheetAction
+import com.nosmith.nova.ui.components.NovaSkeletonCard
 import com.nosmith.nova.ui.components.NovaStatusTag
 import com.nosmith.nova.ui.components.NovaSwipeReminderRow
 import com.nosmith.nova.ui.components.NovaTextDecoder
 import com.nosmith.nova.ui.components.NovaTooltip
 import com.nosmith.nova.ui.components.novaDragAndLift
+import com.nosmith.nova.ui.components.novaLightSweep
 import com.nosmith.nova.ui.hud.NovaAdaptiveHud
 import com.nosmith.nova.ui.theme.NovaColors
 import com.nosmith.nova.voice.SpeechState
@@ -97,6 +99,12 @@ fun NovaDashboardScreen(
 
     var editingReminder by remember { mutableStateOf<Reminder?>(null) }
     var actionSheetReminder by remember { mutableStateOf<Reminder?>(null) }
+    var isHydrating by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        delay(220L)
+        isHydrating = false
+    }
 
     val pending = remember(reminders) { reminders.filter { !it.isCompleted } }
     val completed = remember(reminders) { reminders.filter { it.isCompleted } }
@@ -171,7 +179,11 @@ fun NovaDashboardScreen(
                 }
             }
 
-            if (pending.isEmpty()) {
+            if (isHydrating) {
+                items(2, key = { "skel_$it" }, contentType = { "skeleton" }) {
+                    NovaSkeletonCard()
+                }
+            } else if (pending.isEmpty()) {
                 item(key = "empty_queue", contentType = "empty") {
                     NovaDotMatrixReveal(revealKey = "empty_queue") {
                         NovaHudFrame(
@@ -348,7 +360,8 @@ private fun NextObjectiveHero(
 
     NovaHudFrame(
         borderColor = NovaColors.SignalRed,
-        containerColor = NovaColors.Graphite
+        containerColor = NovaColors.Graphite,
+        modifier = Modifier.novaLightSweep()
     ) {
         Column(
             modifier = Modifier

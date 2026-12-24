@@ -25,12 +25,14 @@ import com.nosmith.nova.BuildConfig
 import com.nosmith.nova.ui.components.NovaDotMatrixReveal
 import com.nosmith.nova.ui.components.NovaHudFrame
 import com.nosmith.nova.ui.components.NovaLogo
+import com.nosmith.nova.ui.components.NovaLogoState
 import com.nosmith.nova.ui.components.NovaSectionHeader
 import com.nosmith.nova.ui.components.NovaTextDecoder
+import com.nosmith.nova.ui.components.novaLightSweep
 import com.nosmith.nova.ui.theme.NovaColors
 
 /**
- * Developer signature & about screen for NOSMITH.EXE.
+ * Hidden-terminal developer profile for NOSMITH.EXE (sourced from nosmith-exe.vercel.app).
  */
 @Composable
 fun NovaCreatorScreen(
@@ -50,7 +52,7 @@ fun NovaCreatorScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             NovaSectionHeader(
-                title = "CREATOR // NOSMITH.EXE",
+                title = "NOSMITH.EXE // THE BUILDER",
                 modifier = Modifier.weight(1f)
             )
             Box(
@@ -72,35 +74,78 @@ fun NovaCreatorScreen(
             NovaHudFrame(
                 borderColor = NovaColors.SignalRed,
                 containerColor = NovaColors.Graphite,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .novaLightSweep()
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(24.dp),
+                        .padding(22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    NovaLogo(size = 84.dp, animateEntrance = true)
+                    NovaLogo(
+                        size = 86.dp,
+                        animateEntrance = true,
+                        logoState = NovaLogoState.SYNCING
+                    )
 
                     NovaTextDecoder(
-                        text = "NOVA",
-                        style = MaterialTheme.typography.displayLarge,
+                        text = "NOSMITH SAI SANDESH",
+                        style = MaterialTheme.typography.headlineMedium,
                         color = NovaColors.White
                     )
 
                     Text(
-                        text = "CREATED BY NOSMITH.EXE",
-                        style = MaterialTheme.typography.labelLarge,
+                        text = "NOSMITH.EXE  •  HYDERABAD // IN",
+                        style = MaterialTheme.typography.labelSmall,
                         color = NovaColors.SignalRed
                     )
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
 
                     Text(
-                        text = "A dedicated, local-first reminder instrument built to capture tasks, trigger at exact scheduled times, and repeat persistently until completed.",
+                        text = "“I don’t just explore technology. I turn ideas into experiences, products and things people can actually use.”",
                         style = MaterialTheme.typography.bodyLarge,
                         color = NovaColors.White
+                    )
+                }
+            }
+        }
+
+        NovaDotMatrixReveal(revealKey = "creator_about") {
+            NovaHudFrame(
+                borderColor = NovaColors.BorderDim,
+                containerColor = NovaColors.Graphite,
+                showScanlines = false
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "> ABOUT ME & WORKSTATION",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
+                    )
+                    Text(
+                        text = "Builder behind NOSMITH.EXE Personal Workstation (Hyprland // Caelestia Shell), TCP/IP Recon, and AI Workflows & Community (taught 60+ people AI workflows). Focused on tight motion timing, sharp transition framing, and usable systems.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NovaColors.White
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "> WHY NOVA WAS BUILT",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
+                    )
+                    Text(
+                        text = "NOVA (Project 001) was created as a dedicated, zero-bloat local reminder instrument—not a chatbot—built to capture tasks, fire at exact scheduled times, and repeat until completed.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NovaColors.Muted
                     )
                 }
             }
@@ -122,11 +167,11 @@ fun NovaCreatorScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = NovaColors.SignalRed
                 )
+                BuildInfoRow("PROJECT", "NOVA // PROJECT 001")
                 BuildInfoRow("VERSION", BuildConfig.VERSION_NAME)
                 BuildInfoRow("BUILD CODE", BuildConfig.VERSION_CODE.toString())
-                BuildInfoRow("PACKAGE", BuildConfig.APPLICATION_ID)
                 BuildInfoRow("PLATFORM", "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-                BuildInfoRow("STORAGE", "Local SQLite (Room)")
+                BuildInfoRow("PORTFOLIO", "nosmith-exe.vercel.app")
             }
         }
     }

@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,13 +42,17 @@ import com.nosmith.nova.domain.model.RepeatState
 import com.nosmith.nova.ui.components.HoldToCompleteButton
 import com.nosmith.nova.ui.components.NovaHudFrame
 import com.nosmith.nova.ui.components.NovaLogo
+import com.nosmith.nova.ui.components.NovaLogoState
 import com.nosmith.nova.ui.components.NovaPillFrame
 import com.nosmith.nova.ui.components.NovaSegmentedBar
 import com.nosmith.nova.ui.components.NovaStatusTag
 import com.nosmith.nova.ui.components.NovaTerminalFrame
 import com.nosmith.nova.ui.components.NovaWarningTriangle
 import com.nosmith.nova.ui.components.NovaWaveform
+import com.nosmith.nova.ui.components.novaGlitchPhysics
+import com.nosmith.nova.ui.components.novaLightSweep
 import com.nosmith.nova.ui.theme.NovaColors
+import com.nosmith.nova.ui.theme.rememberReducedMotion
 import com.nosmith.nova.voice.SpeechState
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -123,9 +128,25 @@ private fun StandbyHud(
     masterEnabled: Boolean,
     onActivateVoice: () -> Unit
 ) {
+    val reducedMotion = rememberReducedMotion()
+    var isGlitching by remember { mutableStateOf(false) }
+
+    LaunchedEffect(masterEnabled, reducedMotion) {
+        if (!masterEnabled || reducedMotion) {
+            isGlitching = false
+            return@LaunchedEffect
+        }
+        while (true) {
+            delay(5400L)
+            isGlitching = true
+            delay(220L)
+            isGlitching = false
+        }
+    }
+
     val pulseTransition = rememberInfiniteTransition(label = "standby_pulse")
     val alpha by pulseTransition.animateFloat(
-        initialValue = 0.4f,
+        initialValue = 0.45f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(1400),
@@ -139,17 +160,28 @@ private fun StandbyHud(
         activeDots = if (masterEnabled) 5 else 1,
         modifier = Modifier
             .fillMaxWidth()
+            .novaGlitchPhysics(isGlitching)
+            .novaLightSweep(enabled = masterEnabled)
             .clickable(enabled = masterEnabled, onClick = onActivateVoice)
     ) {
         NovaLogo(
-            size = 24.dp,
+            size = 26.dp,
             animateEntrance = false,
+            logoState = when {
+                !masterEnabled -> NovaLogoState.FRAGMENTED
+                isGlitching -> NovaLogoState.GLITCH
+                else -> NovaLogoState.STABLE_IDLE
+            },
             accentColor = if (masterEnabled) NovaColors.SignalRed else NovaColors.Muted
         )
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = if (masterEnabled) "NOVA // STANDBY" else "NOVA // SYSTEM OFF",
+                text = when {
+                    !masterEnabled -> "NOVA // SYSTEM OFF"
+                    isGlitching -> "NOVA // RE-SYNCING"
+                    else -> "NOVA // STANDBY"
+                },
                 style = MaterialTheme.typography.labelLarge,
                 color = NovaColors.White
             )

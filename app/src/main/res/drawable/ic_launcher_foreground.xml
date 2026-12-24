@@ -7,21 +7,29 @@
     <path
         android:fillColor="#000000"
         android:pathData="M0,0h108v108h-108z" />
-    <!-- Sharp industrial N-only geometry -->
-    <!-- Left chamfered pillar -->
-    <path
-        android:fillColor="#FF263D"
-        android:pathData="M30,78 L30,30 L40,30 L40,78 Z" />
-    <!-- Right chamfered pillar -->
-    <path
-        android:fillColor="#FF263D"
-        android:pathData="M68,78 L68,30 L78,30 L78,78 Z" />
-    <!-- Razor diagonal bridge with industrial split -->
-    <path
-        android:fillColor="#F2F2F2"
-        android:pathData="M30,30 L40,30 L78,78 L68,78 Z" />
-    <!-- Deep Red chamfered accent notch -->
+    <!-- Chromatic shadow offset (Deep Red) -->
     <path
         android:fillColor="#850D20"
-        android:pathData="M40,42 L40,56 L50,56 Z" />
+        android:pathData="M31,79 L31,56 L39,56 L39,79 Z M69,50 L69,29 L77,29 L77,50 Z" />
+    <!-- Fractured Left Pillar (Upper + Lower segments with digital break) -->
+    <path
+        android:fillColor="#FF263D"
+        android:pathData="M29,29 L39,29 L41,34 L41,51 L29,51 Z" />
+    <path
+        android:fillColor="#FF263D"
+        android:pathData="M29,56 L39,56 L39,79 L29,79 Z" />
+    <!-- Razor Segmented Diagonal Slash (White + Red core) -->
+    <path
+        android:fillColor="#F2F2F2"
+        android:pathData="M35,29 L44,29 L58,51 L49,51 Z" />
+    <path
+        android:fillColor="#FF263D"
+        android:pathData="M51,55 L60,55 L74,79 L65,79 Z" />
+    <!-- Fractured Right Pillar (Upper chamfered wing + Lower anchor) -->
+    <path
+        android:fillColor="#FF263D"
+        android:pathData="M69,29 L79,29 L79,52 L69,52 Z" />
+    <path
+        android:fillColor="#F2F2F2"
+        android:pathData="M67,57 L79,57 L79,79 L69,79 L67,74 Z" />
 </vector>
