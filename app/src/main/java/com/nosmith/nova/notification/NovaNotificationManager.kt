@@ -82,8 +82,7 @@ class NovaNotificationManager(private val context: Context) {
         )
     }
 
-    fun showReminderAlert(reminder: Reminder, phase: AlarmPhase) {
-        if (!hasNotificationPermission()) return
+    fun buildReminderNotification(reminder: Reminder, phase: AlarmPhase): android.app.Notification {
         ensureChannels()
 
         val zone = runCatching { ZoneId.of(reminder.timezoneId) }.getOrDefault(ZoneId.systemDefault())
@@ -129,17 +128,6 @@ class NovaNotificationManager(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val completeIntent = Intent(context, ReminderAlarmReceiver::class.java).apply {
-            action = ReminderScheduler.ACTION_COMPLETE_REMINDER
-            putExtra(ReminderScheduler.EXTRA_REMINDER_ID, reminder.id)
-        }
-        val completePending = PendingIntent.getBroadcast(
-            context,
-            (reminder.id * 100 + 3).toInt(),
-            completeIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setColor(SIGNAL_RED_INT)
@@ -159,11 +147,28 @@ class NovaNotificationManager(private val context: Context) {
             .setAutoCancel(false)
             .setOnlyAlertOnce(false)
             .setContentIntent(if (isPreAlert) openAppPending else fullScreenPending)
-            .addAction(0, "DONE", completePending)
 
         if (!isPreAlert) {
+            val completeIntent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+                action = ReminderScheduler.ACTION_COMPLETE_REMINDER
+                putExtra(ReminderScheduler.EXTRA_REMINDER_ID, reminder.id)
+            }
+            val completePending = PendingIntent.getBroadcast(
+                context,
+                (reminder.id * 100 + 3).toInt(),
+                completeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, "DONE", completePending)
             builder.setFullScreenIntent(fullScreenPending, true)
         }
+
+        return builder.build()
+    }
+
+    fun showReminderAlert(reminder: Reminder, phase: AlarmPhase) {
+        if (!hasNotificationPermission()) return
+        val notification = buildReminderNotification(reminder, phase)
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(
@@ -174,13 +179,15 @@ class NovaNotificationManager(private val context: Context) {
             try {
                 NotificationManagerCompat.from(context).notify(
                     notificationIdFor(reminder.id),
-                    builder.build()
+                    notification
                 )
             } catch (_: SecurityException) {
                 // Permission revoked concurrently by user
             }
         }
     }
+
+    fun notificationIdForReminder(reminderId: Long): Int = notificationIdFor(reminderId)
 
     fun cancelReminderNotification(reminderId: Long) {
         NotificationManagerCompat.from(context).cancel(notificationIdFor(reminderId))

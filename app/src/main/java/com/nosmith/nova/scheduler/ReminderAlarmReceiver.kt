@@ -95,11 +95,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 )
                 dao.update(updated)
                 app.scheduler.schedule(entity.id, entity.scheduleGeneration, repeatPlan)
-                app.notifications.showReminderAlert(updated.toDomain(), phase)
-
-                if (app.preferences.isTtsEnabled()) {
-                    app.announcer.announceReminder(entity.title)
-                }
+                NovaAlertService.start(app, entity.id, phase)
             }
         }
     }

@@ -22,6 +22,14 @@ class NovaPreferences(context: Context) {
     private val _ttsEnabled = MutableStateFlow(prefs.getBoolean(KEY_TTS_ENABLED, true))
     val ttsEnabled: StateFlow<Boolean> = _ttsEnabled.asStateFlow()
 
+    private val _ttsSpeechRate = MutableStateFlow(
+        prefs.getFloat(KEY_TTS_SPEECH_RATE, DEFAULT_TTS_SPEECH_RATE)
+    )
+    val ttsSpeechRate: StateFlow<Float> = _ttsSpeechRate.asStateFlow()
+
+    private val _ttsVoiceName = MutableStateFlow(prefs.getString(KEY_TTS_VOICE_NAME, null))
+    val ttsVoiceName: StateFlow<String?> = _ttsVoiceName.asStateFlow()
+
     fun isMasterEnabled(): Boolean = _masterEnabled.value
 
     fun setMasterEnabled(enabled: Boolean) {
@@ -43,9 +51,27 @@ class NovaPreferences(context: Context) {
         _ttsEnabled.value = enabled
     }
 
+    fun getTtsSpeechRate(): Float = _ttsSpeechRate.value
+
+    fun setTtsSpeechRate(rate: Float) {
+        val clamped = rate.coerceIn(0.6f, 1.2f)
+        prefs.edit().putFloat(KEY_TTS_SPEECH_RATE, clamped).apply()
+        _ttsSpeechRate.value = clamped
+    }
+
+    fun getTtsVoiceName(): String? = _ttsVoiceName.value
+
+    fun setTtsVoiceName(voiceName: String?) {
+        prefs.edit().putString(KEY_TTS_VOICE_NAME, voiceName).apply()
+        _ttsVoiceName.value = voiceName
+    }
+
     companion object {
+        const val DEFAULT_TTS_SPEECH_RATE = 0.85f
         private const val KEY_MASTER_ENABLED = "master_enabled"
         private const val KEY_WAKE_WORD_ENABLED = "wake_word_enabled"
         private const val KEY_TTS_ENABLED = "tts_enabled"
+        private const val KEY_TTS_SPEECH_RATE = "tts_speech_rate"
+        private const val KEY_TTS_VOICE_NAME = "tts_voice_name"
     }
 }

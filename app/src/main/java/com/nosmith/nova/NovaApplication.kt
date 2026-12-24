@@ -30,11 +30,14 @@ class NovaApplication : Application() {
         scheduler = ReminderScheduler(this)
         notifications = NovaNotificationManager(this)
         notifications.ensureChannels()
-        announcer = NovaAnnouncer(this)
+        announcer = NovaAnnouncer(this, preferences)
+        announcer.warmup()
         repository = ReminderRepository(
+            appContext = this,
             dao = database.reminderDao(),
             scheduler = scheduler,
             notifications = notifications,
+            announcer = announcer,
             preferences = preferences
         )
     }

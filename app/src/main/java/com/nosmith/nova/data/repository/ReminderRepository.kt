@@ -1,12 +1,15 @@
 package com.nosmith.nova.data.repository
 
+import android.content.Context
 import com.nosmith.nova.data.db.ReminderDao
 import com.nosmith.nova.data.db.ReminderEntity
 import com.nosmith.nova.data.preferences.NovaPreferences
 import com.nosmith.nova.domain.model.Reminder
 import com.nosmith.nova.domain.model.RepeatState
 import com.nosmith.nova.domain.scheduler.ReminderScheduleCalculator
+import com.nosmith.nova.notification.NovaAnnouncer
 import com.nosmith.nova.notification.NovaNotificationManager
+import com.nosmith.nova.scheduler.NovaAlertService
 import com.nosmith.nova.scheduler.ReminderScheduler
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -16,9 +19,11 @@ import kotlinx.coroutines.flow.map
  * and notification cancellation.
  */
 class ReminderRepository(
+    private val appContext: Context,
     private val dao: ReminderDao,
     private val scheduler: ReminderScheduler,
     private val notifications: NovaNotificationManager,
+    private val announcer: NovaAnnouncer,
     private val preferences: NovaPreferences
 ) {
     fun observeAllReminders(): Flow<List<Reminder>> =
@@ -136,10 +141,15 @@ class ReminderRepository(
     suspend fun completeReminder(
         id: Long,
         nowMillis: Long = System.currentTimeMillis()
-    ) {
-        val existing = dao.getById(id) ?: return
+    ): Boolean {
+        val existing = dao.getById(id) ?: return false
+        if (nowMillis < existing.scheduledAtMillis) {
+            return false
+        }
         scheduler.cancelAllForReminder(id)
         notifications.cancelReminderNotification(id)
+        announcer.stop()
+        NovaAlertService.stop(appContext)
 
         dao.update(
             existing.copy(
@@ -150,11 +160,14 @@ class ReminderRepository(
                 scheduleGeneration = existing.scheduleGeneration + 1L
             )
         )
+        return true
     }
 
     suspend fun deleteReminder(id: Long) {
         scheduler.cancelAllForReminder(id)
         notifications.cancelReminderNotification(id)
+        announcer.stop()
+        NovaAlertService.stop(appContext)
         dao.deleteById(id)
     }
 

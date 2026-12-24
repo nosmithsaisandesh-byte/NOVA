@@ -35,6 +35,8 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     val masterEnabled: StateFlow<Boolean> = preferences.masterEnabled
     val wakeWordEnabled: StateFlow<Boolean> = preferences.wakeWordEnabled
     val ttsEnabled: StateFlow<Boolean> = preferences.ttsEnabled
+    val ttsSpeechRate: StateFlow<Float> = preferences.ttsSpeechRate
+    val ttsVoiceName: StateFlow<String?> = preferences.ttsVoiceName
     val speechState: StateFlow<SpeechState> = speechEngine.state
 
     private val _statusBanner = MutableStateFlow<String?>(null)
@@ -156,6 +158,20 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setTtsEnabled(enabled: Boolean) {
         preferences.setTtsEnabled(enabled)
+    }
+
+    fun setTtsSpeechRate(rate: Float) {
+        preferences.setTtsSpeechRate(rate)
+    }
+
+    fun setTtsVoiceName(voiceName: String?) {
+        preferences.setTtsVoiceName(voiceName)
+    }
+
+    fun getAvailableLocalVoices() = app.announcer.getAvailableLocalVoices()
+
+    fun testVoice() {
+        app.announcer.testVoice()
     }
 
     fun canScheduleExactAlarms(): Boolean = app.scheduler.canScheduleExactAlarms()

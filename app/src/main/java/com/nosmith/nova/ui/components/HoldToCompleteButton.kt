@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +28,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -35,14 +37,16 @@ import kotlinx.coroutines.launch
 
 /**
  * Custom Hold-to-Complete component.
- * Touch and hold to fill the Signal Red progress bar; releasing early cancels.
- * Includes a custom accessibility action for switch/screen-reader users.
+ * Disabled before scheduled time; once active, touch and hold fills the Signal Red bar.
+ * Releasing early cancels the action.
  */
 @Composable
 fun HoldToCompleteButton(
     onCompleted: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     label: String = "HOLD DONE",
+    disabledLabel: String = "LOCKED UNTIL DUE",
     holdDurationMillis: Int = 1100
 ) {
     val progress = remember { Animatable(0f) }
@@ -50,24 +54,36 @@ fun HoldToCompleteButton(
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
 
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            isHolding = false
+            progress.snapTo(0f)
+        }
+    }
+
     Box(
         modifier = modifier
             .height(50.dp)
             .border(
-                width = if (isHolding) 2.dp else 1.dp,
-                color = NovaColors.SignalRed
+                width = if (isHolding && enabled) 2.dp else 1.dp,
+                color = if (enabled) NovaColors.SignalRed else NovaColors.BorderDim
             )
             .background(NovaColors.TrueBlack)
             .semantics {
                 role = Role.Button
-                customActions = listOf(
-                    CustomAccessibilityAction("Complete reminder") {
-                        onCompleted()
-                        true
-                    }
-                )
+                if (!enabled) {
+                    disabled()
+                } else {
+                    customActions = listOf(
+                        CustomAccessibilityAction("Complete reminder") {
+                            onCompleted()
+                            true
+                        }
+                    )
+                }
             }
-            .pointerInput(holdDurationMillis) {
+            .pointerInput(enabled, holdDurationMillis) {
+                if (!enabled) return@pointerInput
                 detectTapGestures(
                     onPress = {
                         isHolding = true
@@ -99,19 +115,29 @@ fun HoldToCompleteButton(
             },
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(progress.value.coerceIn(0f, 1f))
-                .align(Alignment.CenterStart)
-                .background(NovaColors.SignalRed)
-        )
+        if (enabled) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(progress.value.coerceIn(0f, 1f))
+                    .align(Alignment.CenterStart)
+                    .background(NovaColors.SignalRed)
+            )
+        }
 
         val percent = (progress.value * 100).toInt()
         Text(
-            text = if (isHolding) "> $label // $percent%" else "> $label",
+            text = when {
+                !enabled -> "> $disabledLabel"
+                isHolding -> "> $label // $percent%"
+                else -> "> $label"
+            },
             style = MaterialTheme.typography.labelLarge,
-            color = if (progress.value > 0.55f) NovaColors.TrueBlack else NovaColors.White,
+            color = when {
+                !enabled -> NovaColors.Muted
+                progress.value > 0.55f -> NovaColors.TrueBlack
+                else -> NovaColors.White
+            },
             modifier = Modifier.padding(horizontal = 16.dp)
         )
     }

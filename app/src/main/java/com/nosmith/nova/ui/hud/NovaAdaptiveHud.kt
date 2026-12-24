@@ -281,6 +281,7 @@ fun AlertHud(
         .format(DateTimeFormatter.ofPattern("HH:mm"))
 
     val deltaSeconds = ((reminder.scheduledAtMillis - nowMillis) / 1000L).coerceAtLeast(0L)
+    val isDue = nowMillis >= reminder.scheduledAtMillis
     val nextRepeatSeconds = reminder.nextAlertAtMillis?.let { ((it - nowMillis) / 1000L).coerceAtLeast(0L) } ?: 0L
 
     val timerDisplay = if (reminder.repeatState == RepeatState.PRE_ALERT) {
@@ -369,7 +370,9 @@ fun AlertHud(
 
             HoldToCompleteButton(
                 onCompleted = onComplete,
+                enabled = isDue,
                 label = "HOLD DONE TO TERMINATE",
+                disabledLabel = "LOCKED // T-${deltaSeconds}S",
                 modifier = Modifier.fillMaxWidth()
             )
         }

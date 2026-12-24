@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import com.nosmith.nova.domain.scheduler.AlarmPhase
 import com.nosmith.nova.domain.scheduler.ScheduledAlarmPlan
+import com.nosmith.nova.ui.alert.ReminderAlertActivity
 
 /**
  * Schedules and cancels exact AlarmManager triggers for NOVA reminders.
@@ -47,11 +48,27 @@ class ReminderScheduler(private val context: Context) {
         )
 
         if (canScheduleExactAlarms()) {
-            alarmManager.setExactAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                plan.triggerAtMillis,
-                pendingIntent
-            )
+            if (plan.phase == AlarmPhase.MAIN_ALERT || plan.phase == AlarmPhase.REPEAT_ALERT) {
+                val showIntent = Intent(context, ReminderAlertActivity::class.java).apply {
+                    putExtra(EXTRA_REMINDER_ID, reminderId)
+                }
+                val showPending = PendingIntent.getActivity(
+                    context,
+                    requestCodeFor(reminderId, plan.phase) + 500_000,
+                    showIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                alarmManager.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(plan.triggerAtMillis, showPending),
+                    pendingIntent
+                )
+            } else {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    plan.triggerAtMillis,
+                    pendingIntent
+                )
+            }
         } else {
             alarmManager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,

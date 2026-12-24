@@ -52,6 +52,8 @@ class MainActivity : ComponentActivity() {
                 val masterEnabled by viewModel.masterEnabled.collectAsStateWithLifecycle()
                 val wakeWordEnabled by viewModel.wakeWordEnabled.collectAsStateWithLifecycle()
                 val ttsEnabled by viewModel.ttsEnabled.collectAsStateWithLifecycle()
+                val ttsSpeechRate by viewModel.ttsSpeechRate.collectAsStateWithLifecycle()
+                val ttsVoiceName by viewModel.ttsVoiceName.collectAsStateWithLifecycle()
                 val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
 
                 NovaAppShell(
@@ -61,6 +63,9 @@ class MainActivity : ComponentActivity() {
                     masterEnabled = masterEnabled,
                     wakeWordEnabled = wakeWordEnabled,
                     ttsEnabled = ttsEnabled,
+                    ttsSpeechRate = ttsSpeechRate,
+                    ttsVoiceName = ttsVoiceName,
+                    availableVoices = viewModel.getAvailableLocalVoices(),
                     exactAlarmGranted = viewModel.canScheduleExactAlarms(),
                     statusBanner = statusBanner,
                     onToggleMaster = viewModel::setMasterEnabled,
@@ -72,6 +77,10 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onToggleTts = viewModel::setTtsEnabled,
+                    onSelectSpeechRate = viewModel::setTtsSpeechRate,
+                    onSelectVoice = viewModel::setTtsVoiceName,
+                    onTestVoice = viewModel::testVoice,
+                    onOpenTtsSettings = { openTtsSettings() },
                     onOpenExactAlarmSettings = { openExactAlarmSettings() },
                     onOpenAssistantSettings = { openAssistantSettings() },
                     onOpenAppInfoSettings = { openAppInfoSettings() },
@@ -144,5 +153,11 @@ class MainActivity : ComponentActivity() {
             data = Uri.parse("package:$packageName")
         }
         startActivity(intent)
+    }
+
+    private fun openTtsSettings() {
+        runCatching {
+            startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+        }
     }
 }

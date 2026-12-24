@@ -17,6 +17,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <queries>
         <intent>
@@ -84,6 +85,12 @@
             android:name=".voice.WakeWordService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- Persistent alarm chime & TTS voice announcement service -->
+        <service
+            android:name=".scheduler.NovaAlertService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- Android System Digital Assistant Integration -->
         <service

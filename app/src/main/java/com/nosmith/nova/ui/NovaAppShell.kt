@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nosmith.nova.domain.model.Reminder
+import com.nosmith.nova.notification.NovaTtsVoiceOption
 import com.nosmith.nova.ui.components.NovaStatusTag
 import com.nosmith.nova.ui.dashboard.NovaDashboardScreen
 import com.nosmith.nova.ui.screens.NovaCreateScreen
@@ -49,11 +50,18 @@ fun NovaAppShell(
     masterEnabled: Boolean,
     wakeWordEnabled: Boolean,
     ttsEnabled: Boolean,
+    ttsSpeechRate: Float,
+    ttsVoiceName: String?,
+    availableVoices: List<NovaTtsVoiceOption>,
     exactAlarmGranted: Boolean,
     statusBanner: String?,
     onToggleMaster: (Boolean) -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleTts: (Boolean) -> Unit,
+    onSelectSpeechRate: (Float) -> Unit,
+    onSelectVoice: (String?) -> Unit,
+    onTestVoice: () -> Unit,
+    onOpenTtsSettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
     onOpenAssistantSettings: () -> Unit,
     onOpenAppInfoSettings: () -> Unit,
@@ -185,11 +193,18 @@ fun NovaAppShell(
                     masterEnabled = masterEnabled,
                     wakeWordEnabled = wakeWordEnabled,
                     ttsEnabled = ttsEnabled,
+                    ttsSpeechRate = ttsSpeechRate,
+                    ttsVoiceName = ttsVoiceName,
+                    availableVoices = availableVoices,
                     exactAlarmGranted = exactAlarmGranted,
                     completedCount = completedCount,
                     onToggleMaster = onToggleMaster,
                     onToggleWakeWord = onToggleWakeWord,
                     onToggleTts = onToggleTts,
+                    onSelectSpeechRate = onSelectSpeechRate,
+                    onSelectVoice = onSelectVoice,
+                    onTestVoice = onTestVoice,
+                    onOpenTtsSettings = onOpenTtsSettings,
                     onOpenExactAlarmSettings = onOpenExactAlarmSettings,
                     onOpenAssistantSettings = onOpenAssistantSettings,
                     onOpenAppInfoSettings = onOpenAppInfoSettings,

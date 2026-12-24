@@ -21,25 +21,34 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.nosmith.nova.notification.NovaTtsVoiceOption
 import com.nosmith.nova.ui.components.NovaHudFrame
 import com.nosmith.nova.ui.components.NovaSectionHeader
 import com.nosmith.nova.ui.components.NovaStatusTag
 import com.nosmith.nova.ui.theme.NovaColors
+import kotlin.math.abs
 
 /**
  * Interface 5: Real Functional Settings Screen.
- * Every control maps directly to live scheduling, service, or Android system permissions.
+ * Every control maps directly to live scheduling, TTS pacing/voice, or Android system permissions.
  */
 @Composable
 fun NovaSettingsScreen(
     masterEnabled: Boolean,
     wakeWordEnabled: Boolean,
     ttsEnabled: Boolean,
+    ttsSpeechRate: Float,
+    ttsVoiceName: String?,
+    availableVoices: List<NovaTtsVoiceOption>,
     exactAlarmGranted: Boolean,
     completedCount: Int,
     onToggleMaster: (Boolean) -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleTts: (Boolean) -> Unit,
+    onSelectSpeechRate: (Float) -> Unit,
+    onSelectVoice: (String?) -> Unit,
+    onTestVoice: () -> Unit,
+    onOpenTtsSettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
     onOpenAssistantSettings: () -> Unit,
     onOpenAppInfoSettings: () -> Unit,
@@ -82,10 +91,127 @@ fun NovaSettingsScreen(
                     )
                     SettingSwitchRow(
                         title = "VOICE ANNOUNCEMENTS (TTS)",
-                        subtitle = "Speaks \"Reminder: <task>.\" at main & repeat alerts",
+                        subtitle = "Speaks \"Reminder. <task>.\" at main & 2-minute repeats",
                         checked = ttsEnabled,
                         onCheckedChange = onToggleTts
                     )
+                }
+            }
+        }
+
+        item {
+            NovaSectionHeader(title = "VOICE ENGINE & PACING")
+        }
+
+        item {
+            NovaHudFrame(
+                borderColor = NovaColors.BorderDim,
+                containerColor = NovaColors.Graphite,
+                showScanlines = false
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "SPEECH RATE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            0.72f to "0.72x SLOW",
+                            0.85f to "0.85x CLEAR",
+                            1.00f to "1.00x STD"
+                        ).forEach { (rate, label) ->
+                            val selected = abs(ttsSpeechRate - rate) < 0.04f
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .border(
+                                        1.dp,
+                                        if (selected) NovaColors.SignalRed else NovaColors.BorderDim
+                                    )
+                                    .background(
+                                        if (selected) NovaColors.DeepRed.copy(alpha = 0.3f)
+                                        else NovaColors.TrueBlack
+                                    )
+                                    .clickable { onSelectSpeechRate(rate) }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) NovaColors.White else NovaColors.Muted
+                                )
+                            }
+                        }
+                    }
+
+                    if (availableVoices.isNotEmpty()) {
+                        Text(
+                            text = "LOCAL VOICE PROFILE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NovaColors.SignalRed
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val autoSelected = ttsVoiceName == null
+                            VoiceOptionRow(
+                                label = "AUTO (BEST LOCAL HD VOICE)",
+                                selected = autoSelected,
+                                onClick = { onSelectVoice(null) }
+                            )
+                            availableVoices.forEach { voice ->
+                                VoiceOptionRow(
+                                    label = voice.label,
+                                    selected = ttsVoiceName == voice.name,
+                                    onClick = { onSelectVoice(voice.name) }
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .border(1.dp, NovaColors.SignalRed)
+                                .background(NovaColors.TrueBlack)
+                                .clickable(onClick = onTestVoice)
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "> TEST VOICE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NovaColors.White
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .border(1.dp, NovaColors.BorderDim)
+                                .background(NovaColors.TrueBlack)
+                                .clickable(onClick = onOpenTtsSettings)
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "ANDROID TTS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NovaColors.Muted
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -193,6 +319,29 @@ fun NovaSettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun VoiceOptionRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, if (selected) NovaColors.SignalRed else NovaColors.BorderDim)
+            .background(if (selected) NovaColors.DeepRed.copy(alpha = 0.25f) else NovaColors.TrueBlack)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = if (selected) "> $label" else "  $label",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) NovaColors.White else NovaColors.Muted
+        )
     }
 }
 

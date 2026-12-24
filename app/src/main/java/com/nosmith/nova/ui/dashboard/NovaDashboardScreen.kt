@@ -29,7 +29,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +48,7 @@ import com.nosmith.nova.ui.components.NovaStatusTag
 import com.nosmith.nova.ui.hud.NovaAdaptiveHud
 import com.nosmith.nova.ui.theme.NovaColors
 import com.nosmith.nova.voice.SpeechState
+import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -246,10 +249,24 @@ private fun ReminderCard(
     onDelete: () -> Unit,
     onComplete: () -> Unit
 ) {
+    var nowMillis by remember(reminder.id, reminder.scheduledAtMillis) {
+        mutableLongStateOf(System.currentTimeMillis())
+    }
+    LaunchedEffect(reminder.id, reminder.scheduledAtMillis) {
+        while (nowMillis < reminder.scheduledAtMillis) {
+            delay(1000L)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
+
+    val isDue = nowMillis >= reminder.scheduledAtMillis
     val zone = runCatching { ZoneId.of(reminder.timezoneId) }.getOrDefault(ZoneId.systemDefault())
     val formattedDue = Instant.ofEpochMilli(reminder.scheduledAtMillis)
         .atZone(zone)
         .format(DateTimeFormatter.ofPattern("MMM dd • HH:mm"))
+    val formattedTimeOnly = Instant.ofEpochMilli(reminder.scheduledAtMillis)
+        .atZone(zone)
+        .format(DateTimeFormatter.ofPattern("HH:mm"))
 
     val isAlerting = reminder.repeatState == RepeatState.ALERTING ||
         reminder.repeatState == RepeatState.REPEATING ||
@@ -329,7 +346,9 @@ private fun ReminderCard(
 
             HoldToCompleteButton(
                 onCompleted = onComplete,
+                enabled = isDue,
                 label = "HOLD DONE",
+                disabledLabel = "LOCKED UNTIL $formattedTimeOnly",
                 modifier = Modifier.fillMaxWidth()
             )
         }
