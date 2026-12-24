@@ -36,7 +36,7 @@ object VoiceCommandParser {
     )
 
     private val COMMAND_INTENT_REGEX = Regex(
-        pattern = """^\s*(?:can\s+you\s+|could\s+you\s+|please\s+)?(?:(?:set|create|add|make|schedule|put)\s+(?:me\s+|up\s+)?(?:a\s+)?reminder(?:\s+(?:to|for|about|that)\b)?|remind\s+me(?:\s+(?:to|about|that)\b)?)\s*""",
+        pattern = """^\s*(?:can\s+you\s+|could\s+you\s+|please\s+)?(?:(?:set|create|add|make|schedule|put)\s+(?:me\s+|up\s+)?(?:a\s+)?rem[ia]nd(?:er|ert|ers)?(?:\s+(?:to|for|about|that)\b)?|remind\s+me(?:\s+(?:to|about|that)\b)?)\s*""",
         options = setOf(RegexOption.IGNORE_CASE)
     )
 
@@ -284,14 +284,16 @@ object VoiceCommandParser {
                 "Deployment status pending"
             lower == "chores" || lower == "my chores" || lower == "the chores" ->
                 "Do your chores"
+            lower == "business meeting" || lower == "a business meeting" || lower == "the business meeting" ->
+                "Attend business meeting"
+            lower == "standup" || lower == "meeting" || lower.endsWith(" meeting") ->
+                if (lower.startsWith("attend ")) phrase else "Attend ${lower.removePrefix("a ").removePrefix("the ")}"
             lower == "groceries" || lower == "the groceries" ->
                 "Pick up groceries"
             lower == "workout" || lower == "gym" ->
                 "Start workout session"
             lower == "medication" || lower == "medicine" || lower == "pills" ->
                 "Take your medication"
-            lower == "standup" || lower == "meeting" ->
-                "Attend $lower"
             lower.startsWith("my ") && lower.length > 3 ->
                 lower.removePrefix("my ").trim()
             else -> phrase

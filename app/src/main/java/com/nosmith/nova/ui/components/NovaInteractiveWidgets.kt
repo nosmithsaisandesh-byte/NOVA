@@ -476,32 +476,60 @@ fun NovaMorphingTabBar(
     var isDraggingTrack by remember { mutableStateOf(false) }
     var dragRatio by remember { mutableFloatStateOf(0f) }
     var dragStretchPx by remember { mutableFloatStateOf(0f) }
+    var pullX by remember { mutableFloatStateOf(0f) }
+    var pullY by remember { mutableFloatStateOf(0f) }
 
     val bendStrength by animateFloatAsState(
         targetValue = if ((isBarHeld || isMicHeld) && !reducedMotion) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMedium),
         label = "tab_bend"
+    )
+
+    val animPullX by animateFloatAsState(
+        targetValue = if (!reducedMotion) pullX else 0f,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow),
+        label = "navbar_pull_x"
+    )
+    val animPullY by animateFloatAsState(
+        targetValue = if (!reducedMotion) pullY else 0f,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow),
+        label = "navbar_pull_y"
     )
 
     val stretchFactor by animateFloatAsState(
         targetValue = if (isDraggingTrack && !reducedMotion) {
-            (1f + (abs(dragStretchPx) / 90f).coerceIn(0.18f, 0.52f))
+            (1f + (abs(dragStretchPx) / 85f).coerceIn(0.18f, 0.55f))
         } else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = Spring.StiffnessMediumLow),
         label = "pill_stretch"
     )
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 18.dp, end = 18.dp, bottom = 28.dp, top = 4.dp)
+            .padding(start = 18.dp, end = 18.dp, bottom = 42.dp, top = 4.dp)
+            .graphicsLayer {
+                translationX = animPullX * 0.25f
+                translationY = animPullY * 0.25f
+                scaleX = 1f + (abs(animPullX) / 650f).coerceIn(0f, 0.08f)
+                scaleY = 1f + (abs(animPullY) / 380f).coerceIn(0f, 0.14f)
+            }
             .drawBehind {
                 val w = size.width
                 val h = size.height
                 val r = 26.dp.toPx().coerceAtMost(h * 0.48f)
                 val tapX = (w * tapXRatio).coerceIn(r, w - r)
-                val bendPx = 10.dp.toPx() * bendStrength
-                val spread = w * 0.20f
+                val topBendPx = if (animPullY < -4f) {
+                    (animPullY * 0.35f).coerceIn(-18.dp.toPx(), 0f)
+                } else {
+                    10.dp.toPx() * bendStrength
+                }
+                val bottomBendPx = if (animPullY > 4f) {
+                    (animPullY * 0.42f).coerceIn(0f, 22.dp.toPx())
+                } else {
+                    0f
+                }
+                val spread = w * 0.22f
 
                 val path = Path().apply {
                     moveTo(r, 0f)
@@ -510,11 +538,11 @@ fun NovaMorphingTabBar(
                     lineTo(leftJoin, 0f)
                     cubicTo(
                         tapX - spread * 0.45f, 0f,
-                        tapX - spread * 0.35f, bendPx,
-                        tapX, bendPx
+                        tapX - spread * 0.35f, topBendPx,
+                        tapX, topBendPx
                     )
                     cubicTo(
-                        tapX + spread * 0.35f, bendPx,
+                        tapX + spread * 0.35f, topBendPx,
                         tapX + spread * 0.45f, 0f,
                         rightJoin, 0f
                     )
@@ -522,13 +550,25 @@ fun NovaMorphingTabBar(
                     quadraticTo(w, 0f, w, r)
                     lineTo(w, h - r)
                     quadraticTo(w, h, w - r, h)
+                    // Bottom edge stretches outward when pulled down
+                    lineTo(rightJoin, h)
+                    cubicTo(
+                        tapX + spread * 0.45f, h,
+                        tapX + spread * 0.35f, h + bottomBendPx,
+                        tapX, h + bottomBendPx
+                    )
+                    cubicTo(
+                        tapX - spread * 0.35f, h + bottomBendPx,
+                        tapX - spread * 0.45f, h,
+                        leftJoin, h
+                    )
                     lineTo(r, h)
                     quadraticTo(0f, h, 0f, h - r)
                     lineTo(0f, r)
                     quadraticTo(0f, 0f, r, 0f)
                     close()
                 }
-                drawPath(path, color = Color(0xE60B0B0B))
+                drawPath(path, color = Color(0xE80A0A0A))
                 drawPath(
                     path = path,
                     color = NovaColors.SignalRed.copy(alpha = 0.42f + 0.50f * bendStrength),
@@ -565,9 +605,12 @@ fun NovaMorphingTabBar(
                         isDraggingTrack = false
                         dragStretchPx = 0f
                         val startX = down.position.x
+                        val startY = down.position.y
                         var lastX = startX
                         dragRatio = (startX / w).coerceIn(0f, 1f)
                         tapXRatio = (dragRatio * 0.78f).coerceIn(0.08f, 0.78f)
+                        pullX = 0f
+                        pullY = 0f
                         haptics?.pulseButtonPress()
 
                         var releasedValid = false
@@ -580,6 +623,8 @@ fun NovaMorphingTabBar(
                             }
                             val dx = change.position.x - lastX
                             lastX = change.position.x
+                            pullX = (change.position.x - startX).coerceIn(-64f, 64f)
+                            pullY = (change.position.y - startY).coerceIn(-52f, 52f)
                             val totalMove = abs(lastX - startX)
                             if (totalMove > 10f) {
                                 isDraggingTrack = true
@@ -592,6 +637,8 @@ fun NovaMorphingTabBar(
                         isBarHeld = false
                         isDraggingTrack = false
                         dragStretchPx = 0f
+                        pullX = 0f
+                        pullY = 0f
                         if (releasedValid) {
                             val target = (dragRatio * labels.size).toInt().coerceIn(0, labels.lastIndex)
                             if (target != selectedIndex) {

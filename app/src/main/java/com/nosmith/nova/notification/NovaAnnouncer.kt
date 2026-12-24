@@ -115,13 +115,20 @@ class NovaAnnouncer(
     }
 
     private fun formatSpokenReminder(rawTitle: String): String {
-        val clean = rawTitle.trim().trimEnd('.', '!', '?')
+        var clean = rawTitle.trim().trimEnd('.', '!', '?')
+        clean = clean.replace(
+            Regex("""^\s*(?:hey\s+|ok\s+|hi\s+)?nova[\s,.:;-]*(?:(?:set|create|add)\s+(?:a\s+)?rem[ia]nd(?:er|ert)?|remind\s+me)?(?:\s+(?:to|for|about))?\s*""", RegexOption.IGNORE_CASE),
+            ""
+        ).trim()
+        if (clean.isEmpty()) clean = rawTitle.trim().trimEnd('.', '!', '?')
         val lower = clean.lowercase(Locale.ROOT)
         return when {
             lower == "chores" || lower == "my chores" || lower == "the chores" ->
                 "Do your chores"
             lower == "deployment" || lower == "the deployment" || lower == "my deployment" ->
                 "Deployment status pending"
+            lower == "business meeting" || lower == "attend business meeting" ->
+                "Attend your business meeting"
             lower.contains("deployment") && !lower.contains("status") && !lower.contains("pending") &&
                 !lower.contains("review") && !lower.contains("check") ->
                 "$clean. Deployment status pending"

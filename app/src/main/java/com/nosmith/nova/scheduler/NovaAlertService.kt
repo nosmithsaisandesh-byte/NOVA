@@ -103,20 +103,35 @@ class NovaAlertService : Service() {
                 } else {
                     NovaSoundEffect.MAIN_ALARM
                 }
-                // Play alarm SFX synchronously before TTS so they never overlap
+                // Play alarm SFX synchronously before TTS so they never overlap,
+                // then keep repeating the spoken reminder until completed or terminated.
                 app.soundEngine.playBlocking(sfx, isAlarmStream = true)
 
-                val fresh = app.database.reminderDao().getById(reminderId)
-                if (fresh != null && !fresh.isCompleted && fresh.isEnabled && app.preferences.isTtsEnabled()) {
-                    var spoken = false
-                    app.announcer.announceReminder(fresh.title) {
-                        spoken = true
+                while (true) {
+                    val fresh = app.database.reminderDao().getById(reminderId)
+                    if (fresh == null || fresh.isCompleted || !fresh.isEnabled || !app.preferences.isMasterEnabled()) {
+                        break
                     }
-                    var waited = 0L
-                    while (!spoken && waited < 10_000L) {
-                        delay(120L)
-                        waited += 120L
+                    if (app.preferences.isTtsEnabled()) {
+                        var spoken = false
+                        app.announcer.announceReminder(fresh.title) {
+                            spoken = true
+                        }
+                        var waited = 0L
+                        while (!spoken && waited < 10_000L) {
+                            delay(120L)
+                            waited += 120L
+                        }
                     }
+                    // Wait 12 seconds between continuous voice repeats (checking cancellation each second)
+                    for (sec in 0 until 12) {
+                        val check = app.database.reminderDao().getById(reminderId)
+                        if (check == null || check.isCompleted || !check.isEnabled || !app.preferences.isMasterEnabled()) {
+                            return@launch
+                        }
+                        delay(1_000L)
+                    }
+                    app.haptics.pulseRepeatAlarm(entity.repeatCount)
                 }
             } finally {
                 releaseWakeLock()

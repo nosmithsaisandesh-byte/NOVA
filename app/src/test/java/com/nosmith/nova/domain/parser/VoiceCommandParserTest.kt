@@ -159,5 +159,15 @@ class VoiceCommandParserTest {
         )
         assertTrue(chores is VoiceParseOutcome.Parsed)
         assertEquals("Do your chores", (chores as VoiceParseOutcome.Parsed).command.taskTitle)
+
+        val meeting = VoiceCommandParser.parseOutcome(
+            "Hey Nova set reminder at 9 34 for business meeting",
+            fixedNow
+        )
+        assertTrue(meeting is VoiceParseOutcome.Parsed)
+        val meetingCmd = (meeting as VoiceParseOutcome.Parsed).command
+        assertEquals("Attend business meeting", meetingCmd.taskTitle)
+        assertEquals(21, meetingCmd.scheduledDateTime.hour)
+        assertEquals(34, meetingCmd.scheduledDateTime.minute)
     }
 }
