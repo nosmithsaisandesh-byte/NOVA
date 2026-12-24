@@ -11,13 +11,17 @@ import java.util.Locale
 sealed interface VoiceParseOutcome {
     data class Parsed(val command: ParsedVoiceCommand) : VoiceParseOutcome
     data object WakeOnly : VoiceParseOutcome
-    data class NeedsClarification(val reason: String, val rawText: String) : VoiceParseOutcome
+    data class NeedsClarification(
+        val reason: String,
+        val rawText: String,
+        val extractedTask: String? = null
+    ) : VoiceParseOutcome
 }
 
 /**
- * Deterministic, local-first voice command parser for NOVA.
- * Distinguishes wake-only phrases ("Hey Nova") from actionable reminder commands
- * and unclear speech requiring clarification.
+ * Deterministic, local-first reminder-intent parser for NOVA 4.0.
+ * Strips wake phrases, command prefixes ("set me a reminder to", "remind me to"),
+ * separates task from time expression, and never invents missing times.
  */
 object VoiceCommandParser {
 
@@ -31,8 +35,8 @@ object VoiceCommandParser {
         options = setOf(RegexOption.IGNORE_CASE)
     )
 
-    private val REMIND_LEAD_REGEX = Regex(
-        pattern = """^\s*(?:please\s+)?remind\s+me\s*(?:to\s+|about\s+|that\s+)?""",
+    private val COMMAND_INTENT_REGEX = Regex(
+        pattern = """^\s*(?:can\s+you\s+|could\s+you\s+|please\s+)?(?:(?:set|create|add|make|schedule|put)\s+(?:me\s+|up\s+)?(?:a\s+)?reminder(?:\s+(?:to|for|about|that)\b)?|remind\s+me(?:\s+(?:to|about|that)\b)?)\s*""",
         options = setOf(RegexOption.IGNORE_CASE)
     )
 
@@ -43,6 +47,11 @@ object VoiceCommandParser {
 
     private val EXPLICIT_TIME_REGEX = Regex(
         pattern = """\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b|\bat\s+(\d{1,2})(?::(\d{2}))?\b""",
+        options = setOf(RegexOption.IGNORE_CASE)
+    )
+
+    private val PART_OF_DAY_REGEX = Regex(
+        pattern = """\b(?:in\s+the\s+)?(morning|afternoon|evening|night)\b""",
         options = setOf(RegexOption.IGNORE_CASE)
     )
 
@@ -71,11 +80,11 @@ object VoiceCommandParser {
             return VoiceParseOutcome.WakeOnly
         }
 
-        working = working.replace(REMIND_LEAD_REGEX, "").trim()
+        working = working.replace(COMMAND_INTENT_REGEX, "").trim()
         if (working.isEmpty()) {
             return VoiceParseOutcome.NeedsClarification(
-                "Task and time unclear. Say e.g. \"Remind me to carry food at 8 PM\".",
-                rawText
+                reason = "What task and time should I set?",
+                rawText = rawText
             )
         }
 
@@ -110,7 +119,7 @@ object VoiceCommandParser {
             )
         }
 
-        // 2. Determine date offset (today, tomorrow, or weekday)
+        // 2. Extract date offset (today, tomorrow, weekday)
         var targetDate = now.toLocalDate()
         var hasExplicitDate = false
         var isTonight = false
@@ -132,64 +141,77 @@ object VoiceCommandParser {
             }
         }
 
-        // 3. Extract explicit time ("at 8 PM", "at 19:30", "at 7")
+        // Strip vague part-of-day phrases ("tomorrow morning") if no explicit clock time is given
+        var partOfDay: String? = null
+        PART_OF_DAY_REGEX.find(working)?.let { match ->
+            partOfDay = match.groupValues[1].lowercase(Locale.ROOT)
+            working = working.removeRange(match.range)
+        }
+
+        // 3. Extract explicit clock time ("at 8 PM", "at 19:30", "at 7")
         val timeMatch = EXPLICIT_TIME_REGEX.find(working)
         var isTimeAmbiguous = false
         var confidenceNote: String? = null
 
-        val targetTime: LocalTime = if (timeMatch != null) {
-            working = working.removeRange(timeMatch.range)
-            val amPmRaw = timeMatch.groupValues[3].replace(".", "").lowercase(Locale.ROOT)
-            val hasAmPm = amPmRaw.isNotEmpty()
-            val hourRaw = (timeMatch.groupValues[1].ifEmpty { timeMatch.groupValues[4] }).toIntOrNull()
-                ?: return VoiceParseOutcome.NeedsClarification("Time could not be understood.", rawText)
-            val minuteRaw = (timeMatch.groupValues[2].ifEmpty { timeMatch.groupValues[5] }).toIntOrNull()
-                ?: 0
-
-            if (minuteRaw !in 0..59) {
-                return VoiceParseOutcome.NeedsClarification("Invalid minute value.", rawText)
+        if (timeMatch == null) {
+            val extracted = cleanTaskTitle(working).ifEmpty { null }
+            val prompt = when {
+                extracted != null && partOfDay != null && hasExplicitDate ->
+                    "What specific time for \"$extracted\"?"
+                extracted != null ->
+                    "When should I remind you to ${extracted.lowercase(Locale.ROOT)}?"
+                else ->
+                    "Specify both task and time."
             }
+            return VoiceParseOutcome.NeedsClarification(
+                reason = prompt,
+                rawText = rawText,
+                extractedTask = extracted
+            )
+        }
 
-            if (hasAmPm) {
-                if (hourRaw !in 1..12) {
-                    return VoiceParseOutcome.NeedsClarification("Invalid 12-hour time.", rawText)
-                }
-                val hour24 = when {
-                    amPmRaw == "am" && hourRaw == 12 -> 0
-                    amPmRaw == "am" -> hourRaw
-                    amPmRaw == "pm" && hourRaw == 12 -> 12
-                    else -> hourRaw + 12
-                }
-                LocalTime.of(hour24, minuteRaw)
-            } else {
-                if (hourRaw !in 0..23) {
-                    return VoiceParseOutcome.NeedsClarification("Invalid 24-hour time.", rawText)
-                }
-                if (hourRaw in 1..12 && !hasExplicitDate) {
-                    isTimeAmbiguous = true
-                    confidenceNote = "AM/PM not specified; selected next occurrence."
-                    val morning = LocalTime.of(hourRaw % 12, minuteRaw)
-                    val evening = LocalTime.of((hourRaw % 12) + 12, minuteRaw)
-                    when {
-                        isTonight -> evening
-                        ZonedDateTime.of(targetDate, morning, now.zone).isAfter(now) -> morning
-                        ZonedDateTime.of(targetDate, evening, now.zone).isAfter(now) -> evening
-                        else -> morning
-                    }
-                } else {
-                    LocalTime.of(hourRaw, minuteRaw)
-                }
+        working = working.removeRange(timeMatch.range)
+        val amPmRaw = timeMatch.groupValues[3].replace(".", "").lowercase(Locale.ROOT)
+        val hasAmPm = amPmRaw.isNotEmpty()
+        val hourRaw = (timeMatch.groupValues[1].ifEmpty { timeMatch.groupValues[4] }).toIntOrNull()
+            ?: return VoiceParseOutcome.NeedsClarification("Time could not be understood.", rawText)
+        val minuteRaw = (timeMatch.groupValues[2].ifEmpty { timeMatch.groupValues[5] }).toIntOrNull()
+            ?: 0
+
+        if (minuteRaw !in 0..59) {
+            return VoiceParseOutcome.NeedsClarification("Invalid minute value.", rawText)
+        }
+
+        val targetTime: LocalTime = if (hasAmPm) {
+            if (hourRaw !in 1..12) {
+                return VoiceParseOutcome.NeedsClarification("Invalid 12-hour time.", rawText)
             }
+            val hour24 = when {
+                amPmRaw == "am" && hourRaw == 12 -> 0
+                amPmRaw == "am" -> hourRaw
+                amPmRaw == "pm" && hourRaw == 12 -> 12
+                else -> hourRaw + 12
+            }
+            LocalTime.of(hour24, minuteRaw)
         } else {
-            if (!hasExplicitDate) {
-                return VoiceParseOutcome.NeedsClarification(
-                    "When should I remind you? Specify a time or duration.",
-                    rawText
-                )
+            if (hourRaw !in 0..23) {
+                return VoiceParseOutcome.NeedsClarification("Invalid 24-hour time.", rawText)
             }
-            isTimeAmbiguous = true
-            confidenceNote = "No time specified; defaulted to ${if (isTonight) "20:00" else "09:00"}."
-            if (isTonight) LocalTime.of(20, 0) else LocalTime.of(9, 0)
+            if (hourRaw in 1..12 && !hasExplicitDate) {
+                isTimeAmbiguous = true
+                confidenceNote = "AM/PM not specified; selected next occurrence."
+                val morning = LocalTime.of(hourRaw % 12, minuteRaw)
+                val evening = LocalTime.of((hourRaw % 12) + 12, minuteRaw)
+                when {
+                    isTonight || partOfDay == "evening" || partOfDay == "night" -> evening
+                    partOfDay == "morning" -> morning
+                    ZonedDateTime.of(targetDate, morning, now.zone).isAfter(now) -> morning
+                    ZonedDateTime.of(targetDate, evening, now.zone).isAfter(now) -> evening
+                    else -> morning
+                }
+            } else {
+                LocalTime.of(hourRaw, minuteRaw)
+            }
         }
 
         var scheduled = ZonedDateTime.of(targetDate, targetTime, now.zone)
@@ -225,7 +247,8 @@ object VoiceCommandParser {
         val collapsed = raw
             .replace(Regex("""\s+"""), " ")
             .trim()
-            .replace(Regex("""^(?:to|about|that)\s+""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^(?:to|for|about|that)\s+""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\b(?:please|thanks|thank\s+you)\b[\s.,;!?]*$""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""[\s.,;!?]+$"""), "")
             .trim()
         if (collapsed.isEmpty()) return ""

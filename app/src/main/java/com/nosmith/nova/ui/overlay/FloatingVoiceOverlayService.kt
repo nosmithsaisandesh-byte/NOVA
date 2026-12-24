@@ -33,6 +33,8 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.nosmith.nova.NovaApplication
+import com.nosmith.nova.audio.NovaSoundEffect
+import com.nosmith.nova.domain.model.ParsedVoiceCommand
 import com.nosmith.nova.domain.parser.VoiceCommandParser
 import com.nosmith.nova.domain.parser.VoiceParseOutcome
 import com.nosmith.nova.ui.theme.NovaTheme
@@ -46,11 +48,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 
 /**
  * System-wide floating voice overlay service using TYPE_APPLICATION_OVERLAY.
- * Renders a compact translucent HUD over the active Android screen without replacing it.
+ * Shows extracted task preview with Confirm / Cancel without covering the screen in black.
  */
 class FloatingVoiceOverlayService :
     Service(),
@@ -65,8 +66,9 @@ class FloatingVoiceOverlayService :
     private lateinit var speechEngine: NovaSpeechEngine
     private var overlayView: ComposeView? = null
 
-    private var recognizedCommand by mutableStateOf<String?>(null)
+    private var pendingCommand by mutableStateOf<ParsedVoiceCommand?>(null)
     private var clarificationPrompt by mutableStateOf<String?>(null)
+    private var extractedTaskHint by mutableStateOf<String?>(null)
     private var isConfirmed by mutableStateOf(false)
     private var lastProcessedTranscript = ""
     private var lastProcessedAt = 0L
@@ -109,8 +111,13 @@ class FloatingVoiceOverlayService :
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
-        recognizedCommand = null
+        val app = applicationContext as NovaApplication
+        app.haptics.pulseVoiceActivate()
+        app.soundEngine.play(NovaSoundEffect.MIC_ON)
+
+        pendingCommand = null
         clarificationPrompt = null
+        extractedTaskHint = null
         isConfirmed = false
         speechEngine.startListening()
         return START_NOT_STICKY
@@ -131,6 +138,7 @@ class FloatingVoiceOverlayService :
             y = 120
         }
 
+        val app = applicationContext as NovaApplication
         val view = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@FloatingVoiceOverlayService)
             setViewTreeSavedStateRegistryOwner(this@FloatingVoiceOverlayService)
@@ -152,16 +160,24 @@ class FloatingVoiceOverlayService :
                         FloatingVoiceHud(
                             visible = true,
                             speechState = speechState,
-                            recognizedCommand = recognizedCommand,
+                            pendingCommand = pendingCommand,
                             clarificationPrompt = clarificationPrompt,
+                            extractedTaskHint = extractedTaskHint,
                             isConfirmed = isConfirmed,
+                            onConfirmCommand = { confirmCommand(app) },
                             onRetry = {
                                 clarificationPrompt = null
-                                recognizedCommand = null
+                                extractedTaskHint = null
+                                pendingCommand = null
                                 isConfirmed = false
+                                app.soundEngine.play(NovaSoundEffect.MIC_ON)
                                 speechEngine.startListening()
                             },
-                            onDismiss = { stopSelf() }
+                            onDismiss = {
+                                app.soundEngine.play(NovaSoundEffect.MIC_OFF)
+                                app.haptics.pulseMicOff()
+                                stopSelf()
+                            }
                         )
                     }
                 }
@@ -171,7 +187,7 @@ class FloatingVoiceOverlayService :
         windowManager.addView(view, params)
     }
 
-    private suspend fun handleTranscript(app: NovaApplication, text: String) {
+    private fun handleTranscript(app: NovaApplication, text: String) {
         val nowMs = System.currentTimeMillis()
         if (text.equals(lastProcessedTranscript, ignoreCase = true) && nowMs - lastProcessedAt < 3_000L) {
             return
@@ -181,32 +197,45 @@ class FloatingVoiceOverlayService :
 
         when (val outcome = VoiceCommandParser.parseOutcome(text, ZonedDateTime.now(ZoneId.systemDefault()))) {
             VoiceParseOutcome.WakeOnly -> {
+                app.soundEngine.play(NovaSoundEffect.LISTENING)
                 clarificationPrompt = null
-                recognizedCommand = "LISTENING FOR COMMAND..."
+                extractedTaskHint = null
+                pendingCommand = null
                 speechEngine.startListening()
             }
 
             is VoiceParseOutcome.NeedsClarification -> {
                 app.haptics.pulseError()
                 clarificationPrompt = outcome.reason
+                extractedTaskHint = outcome.extractedTask
+                pendingCommand = null
                 isConfirmed = false
             }
 
             is VoiceParseOutcome.Parsed -> {
-                val cmd = outcome.command
-                app.repository.createReminder(
-                    title = cmd.taskTitle,
-                    scheduledAtMillis = cmd.scheduledDateTime.toInstant().toEpochMilli(),
-                    timezoneId = cmd.scheduledDateTime.zone.id
-                )
-                val timeLabel = cmd.scheduledDateTime.format(DateTimeFormatter.ofPattern("MMM dd HH:mm"))
-                recognizedCommand = "${cmd.taskTitle} @ $timeLabel"
+                app.soundEngine.play(NovaSoundEffect.COMMAND_RECOGNIZED)
+                app.haptics.pulseButtonPress()
+                pendingCommand = outcome.command
                 clarificationPrompt = null
-                isConfirmed = true
-                app.haptics.pulseSuccess()
-                delay(1500L)
-                stopSelf()
+                extractedTaskHint = null
+                isConfirmed = false
             }
+        }
+    }
+
+    private fun confirmCommand(app: NovaApplication) {
+        val cmd = pendingCommand ?: return
+        scope.launch {
+            app.repository.createReminder(
+                title = cmd.taskTitle,
+                scheduledAtMillis = cmd.scheduledDateTime.toInstant().toEpochMilli(),
+                timezoneId = cmd.scheduledDateTime.zone.id
+            )
+            isConfirmed = true
+            app.haptics.pulseSuccess()
+            app.soundEngine.play(NovaSoundEffect.SUCCESS)
+            delay(900L)
+            stopSelf()
         }
     }
 

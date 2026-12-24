@@ -9,36 +9,56 @@ import com.nosmith.nova.data.preferences.NovaPreferences
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
+enum class NovaVoiceGender {
+    MALE,
+    FEMALE,
+    UNKNOWN
+}
+
 enum class NovaVoiceProfile(
     val displayTitle: String,
     val subtitle: String,
+    val targetGender: NovaVoiceGender,
     val defaultRate: Float,
     val defaultPitch: Float
 ) {
     MALE_COMPOSED(
-        displayTitle = "AURA-M // COMPOSED MALE",
-        subtitle = "Deep, calm, authoritative pacing (Jarvis-inspired)",
-        defaultRate = 0.86f,
-        defaultPitch = 0.86f
+        displayTitle = "NOVA MALE // AURA-M",
+        subtitle = "Deep, composed, authoritative male delivery (Jarvis-inspired)",
+        targetGender = NovaVoiceGender.MALE,
+        defaultRate = 0.88f,
+        defaultPitch = 0.94f
     ),
     FEMALE_COMPOSED(
-        displayTitle = "AURA-F // CLEAR FEMALE",
-        subtitle = "Crisp, composed, futuristic clarity (Edith-inspired)",
-        defaultRate = 0.90f,
-        defaultPitch = 1.04f
+        displayTitle = "NOVA FEMALE // AURA-F",
+        subtitle = "Clear, composed, futuristic female delivery (Edith-inspired)",
+        targetGender = NovaVoiceGender.FEMALE,
+        defaultRate = 0.92f,
+        defaultPitch = 1.00f
     )
 }
 
 data class NovaTtsVoiceOption(
     val name: String,
     val label: String,
+    val gender: NovaVoiceGender,
     val isLocal: Boolean
 )
 
+data class NovaVoiceAudit(
+    val enginePackage: String,
+    val totalEnglishVoices: Int,
+    val offlineMaleCount: Int,
+    val offlineFemaleCount: Int,
+    val activeVoiceName: String?,
+    val activeVoiceIsOffline: Boolean,
+    val activeMatchesProfileGender: Boolean
+)
+
 /**
- * Local TextToSpeech announcer for NOVA.
- * Supports Male/Female composed profiles, independent rate & pitch, offline voice preference,
- * and strict non-overlapping utterance serialization.
+ * Local TextToSpeech announcer for NOVA 4.0.
+ * Audits installed Android TTS engines/voices, distinguishes genuine Male vs Female models
+ * without faking gender via pitch shifting, and serializes announcements to prevent overlap.
  */
 class NovaAnnouncer(
     context: Context,
@@ -98,39 +118,65 @@ class NovaAnnouncer(
         announceReminder("Carry food", onFinished)
     }
 
+    fun auditVoices(): NovaVoiceAudit {
+        val engine = tts ?: return NovaVoiceAudit(
+            enginePackage = "uninitialized",
+            totalEnglishVoices = 0,
+            offlineMaleCount = 0,
+            offlineFemaleCount = 0,
+            activeVoiceName = null,
+            activeVoiceIsOffline = false,
+            activeMatchesProfileGender = false
+        )
+        val voices = runCatching { engine.voices }.getOrNull().orEmpty()
+            .filter { it.locale.language == "en" }
+        val offlineMale = voices.count {
+            !it.isNetworkConnectionRequired && classifyGender(it) == NovaVoiceGender.MALE
+        }
+        val offlineFemale = voices.count {
+            !it.isNetworkConnectionRequired && classifyGender(it) == NovaVoiceGender.FEMALE
+        }
+        val active = runCatching { engine.voice }.getOrNull()
+        val profile = preferences.getTtsVoiceProfile()
+        return NovaVoiceAudit(
+            enginePackage = engine.defaultEngine ?: "system",
+            totalEnglishVoices = voices.size,
+            offlineMaleCount = offlineMale,
+            offlineFemaleCount = offlineFemale,
+            activeVoiceName = active?.name,
+            activeVoiceIsOffline = active?.isNetworkConnectionRequired == false,
+            activeMatchesProfileGender = active != null && classifyGender(active) == profile.targetGender
+        )
+    }
+
     fun getAvailableVoices(): List<NovaTtsVoiceOption> {
         val engine = tts ?: return emptyList()
-        val targetLang = Locale.getDefault().language
         val voices = runCatching { engine.voices }.getOrNull().orEmpty()
         return voices
-            .filter { it.locale.language == targetLang }
+            .filter { it.locale.language == "en" }
             .sortedWith(
                 compareBy<Voice> { it.isNetworkConnectionRequired }
                     .thenByDescending { it.quality }
                     .thenBy { it.name }
             )
             .distinctBy { it.name }
-            .take(8)
-            .mapIndexed { index, voice ->
-                val qualityTag = when {
-                    voice.quality >= Voice.QUALITY_VERY_HIGH -> "HD"
-                    voice.quality >= Voice.QUALITY_HIGH -> "HIGH"
-                    else -> "STD"
+            .take(12)
+            .map { voice ->
+                val gender = classifyGender(voice)
+                val genderTag = when (gender) {
+                    NovaVoiceGender.MALE -> "MALE"
+                    NovaVoiceGender.FEMALE -> "FEMALE"
+                    NovaVoiceGender.UNKNOWN -> "STD"
                 }
                 val netTag = if (voice.isNetworkConnectionRequired) "NET" else "OFFLINE"
-                val region = voice.locale.country.ifEmpty { voice.locale.language.uppercase() }
+                val region = voice.locale.country.ifEmpty { "EN" }
                 NovaTtsVoiceOption(
                     name = voice.name,
-                    label = "V${index + 1} ($region • $qualityTag • $netTag)",
+                    label = "$genderTag • $region • $netTag (${voice.name.takeLast(10)})",
+                    gender = gender,
                     isLocal = !voice.isNetworkConnectionRequired
                 )
             }
-    }
-
-    fun isSelectedVoiceNetworkDependent(): Boolean {
-        val engine = tts ?: return false
-        val current = runCatching { engine.voice }.getOrNull() ?: return false
-        return current.isNetworkConnectionRequired
     }
 
     fun stop() {
@@ -143,7 +189,7 @@ class NovaAnnouncer(
     private fun configureEngine() {
         val engine = tts ?: return
         val defaultLocale = Locale.getDefault()
-        engine.language = defaultLocale
+        engine.language = if (defaultLocale.language == "en") defaultLocale else Locale.US
         engine.setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ALARM)
@@ -151,11 +197,11 @@ class NovaAnnouncer(
                 .build()
         )
         engine.setSpeechRate(preferences.getTtsSpeechRate().coerceIn(0.65f, 1.20f))
-        engine.setPitch(preferences.getTtsPitch().coerceIn(0.75f, 1.25f))
-        selectBestVoice(engine, defaultLocale)
+        engine.setPitch(preferences.getTtsPitch().coerceIn(0.80f, 1.15f))
+        selectProfileVoice(engine)
     }
 
-    private fun selectBestVoice(engine: TextToSpeech, locale: Locale) {
+    private fun selectProfileVoice(engine: TextToSpeech) {
         val voices = runCatching { engine.voices }.getOrNull().orEmpty()
         if (voices.isEmpty()) return
 
@@ -167,31 +213,38 @@ class NovaAnnouncer(
         }
 
         val profile = preferences.getTtsVoiceProfile()
-        val localPool = voices.filter {
-            !it.isNetworkConnectionRequired && it.locale.language == locale.language
-        }.ifEmpty {
-            voices.filter { it.locale.language == locale.language }
-        }
+        val englishVoices = voices.filter { it.locale.language == "en" }
+        val matchingGender = englishVoices.filter { classifyGender(it) == profile.targetGender }
 
-        val chosen = localPool.maxByOrNull { voice ->
-            var score = voice.quality
-            if (voice.locale.country == locale.country) score += 200
-            if (!voice.isNetworkConnectionRequired) score += 500
-            val lower = voice.name.lowercase(Locale.ROOT)
-            val looksMale = lower.contains("male") || lower.contains("-iom") ||
-                lower.contains("-gbd") || lower.contains("-tpd") || lower.contains("-iom")
-            val looksFemale = lower.contains("female") || lower.contains("-tpf") ||
-                lower.contains("-sfg") || lower.contains("-iob")
-            when (profile) {
-                NovaVoiceProfile.MALE_COMPOSED -> if (looksMale) score += 150
-                NovaVoiceProfile.FEMALE_COMPOSED -> if (looksFemale) score += 150
-            }
-            score
-        }
+        // Prefer offline matching-gender voice; never silently fall back to opposite gender
+        val chosen = matchingGender
+            .sortedWith(
+                compareBy<Voice> { it.isNetworkConnectionRequired }
+                    .thenByDescending { it.quality }
+                    .thenByDescending { it.locale.country == "GB" || it.locale.country == "US" }
+            )
+            .firstOrNull()
 
         if (chosen != null) {
             engine.voice = chosen
         }
+    }
+
+    private fun classifyGender(voice: Voice): NovaVoiceGender {
+        val n = voice.name.lowercase(Locale.ROOT)
+        val isMale = n.contains("male") || n.contains("-tpd-") || n.contains("-iom-") ||
+            n.contains("-iol-") || n.contains("-gbd-") || n.contains("-rjs-") ||
+            n.contains("-end-") || n.contains("-ene-") || n.contains("-aud-") ||
+            n.contains("-inm-")
+        if (isMale) return NovaVoiceGender.MALE
+
+        val isFemale = n.contains("female") || n.contains("-tpf-") || n.contains("-sfg-") ||
+            n.contains("-iob-") || n.contains("-tpc-") || n.contains("-gba-") ||
+            n.contains("-gbc-") || n.contains("-ena-") || n.contains("-enc-") ||
+            n.contains("-iog-") || n.contains("-inf-")
+        if (isFemale) return NovaVoiceGender.FEMALE
+
+        return NovaVoiceGender.UNKNOWN
     }
 
     @Synchronized
@@ -200,7 +253,6 @@ class NovaAnnouncer(
             onFinished?.invoke()
             return
         }
-        // Never overlap two TTS announcements
         if (isSpeaking.get()) {
             engine.stop()
         }

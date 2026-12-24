@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.nosmith.nova.NovaApplication
 import com.nosmith.nova.haptics.NovaHapticsEngine
 import com.nosmith.nova.notification.NovaTtsVoiceOption
+import com.nosmith.nova.notification.NovaVoiceAudit
 import com.nosmith.nova.notification.NovaVoiceProfile
 import com.nosmith.nova.ui.components.NovaAccordion
 import com.nosmith.nova.ui.components.NovaCyberSlider
@@ -44,18 +45,24 @@ fun NovaSettingsScreen(
     masterEnabled: Boolean,
     wakeWordEnabled: Boolean,
     ttsEnabled: Boolean,
+    sfxEnabled: Boolean,
+    hapticsEnabled: Boolean,
+    reducedMotion: Boolean,
     ttsVoiceProfile: NovaVoiceProfile,
     ttsSpeechRate: Float,
     ttsPitch: Float,
     ttsVoiceName: String?,
     availableVoices: List<NovaTtsVoiceOption>,
-    isVoiceNetworkDependent: Boolean,
+    voiceAudit: NovaVoiceAudit,
     exactAlarmGranted: Boolean,
     overlayGranted: Boolean,
     completedCount: Int,
     onToggleMaster: (Boolean) -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleTts: (Boolean) -> Unit,
+    onToggleSfx: (Boolean) -> Unit,
+    onToggleHaptics: (Boolean) -> Unit,
+    onToggleReducedMotion: (Boolean) -> Unit,
     onSelectVoiceProfile: (NovaVoiceProfile) -> Unit,
     onSelectSpeechRate: (Float) -> Unit,
     onSelectPitch: (Float) -> Unit,
@@ -117,6 +124,27 @@ fun NovaSettingsScreen(
                         haptics = haptics,
                         onCheckedChange = onToggleTts
                     )
+                    SettingSwitchRow(
+                        title = "SYNTHESIZED SFX ENGINE",
+                        subtitle = "Futuristic mic ON/OFF, confirmation & alert tones",
+                        checked = sfxEnabled,
+                        haptics = haptics,
+                        onCheckedChange = onToggleSfx
+                    )
+                    SettingSwitchRow(
+                        title = "HAPTIC ENGINE 2.0",
+                        subtitle = "Tactile pulses, progressive HOLD DONE & switch feedback",
+                        checked = hapticsEnabled,
+                        haptics = haptics,
+                        onCheckedChange = onToggleHaptics
+                    )
+                    SettingSwitchRow(
+                        title = "REDUCED MOTION",
+                        subtitle = "Disables impact shakes, scan sweeps & heavy transitions",
+                        checked = reducedMotion,
+                        haptics = haptics,
+                        onCheckedChange = onToggleReducedMotion
+                    )
                 }
             }
         }
@@ -124,7 +152,7 @@ fun NovaSettingsScreen(
         item {
             NovaSectionHeader(
                 title = "NOVA VOICE SYSTEM",
-                trailing = if (isVoiceNetworkDependent) "REQUIRES INTERNET" else "OFFLINE READY"
+                trailing = if (voiceAudit.activeVoiceIsOffline) "OFFLINE READY" else "CHECK VOICE"
             )
         }
 
@@ -140,6 +168,19 @@ fun NovaSettingsScreen(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Text(
+                        text = "AUDIT // ENGINE: ${voiceAudit.enginePackage} • OFFLINE MALE: ${voiceAudit.offlineMaleCount} • OFFLINE FEMALE: ${voiceAudit.offlineFemaleCount}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (voiceAudit.activeMatchesProfileGender) NovaColors.White else NovaColors.SignalRed
+                    )
+                    if (!voiceAudit.activeMatchesProfileGender) {
+                        Text(
+                            text = "No matching offline ${ttsVoiceProfile.targetGender.name} voice installed on this device. Tap MANAGE VOICES to download the voice pack in Android TTS.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = NovaColors.SignalRed
+                        )
+                    }
+
                     Text(
                         text = "VOICE PERSONALITY PROFILE",
                         style = MaterialTheme.typography.labelSmall,

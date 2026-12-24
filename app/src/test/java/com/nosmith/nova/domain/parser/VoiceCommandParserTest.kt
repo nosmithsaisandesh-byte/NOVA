@@ -44,16 +44,16 @@ class VoiceCommandParserTest {
     }
 
     @Test
-    fun `parses tomorrow without explicit time`() {
-        val parsed = VoiceCommandParser.parse(
+    fun `tomorrow without explicit time asks for clarification instead of inventing time`() {
+        val outcome = VoiceCommandParser.parseOutcome(
             "Nova, remind me tomorrow to submit my assignment.",
             fixedNow
         )
-        assertNotNull(parsed)
-        assertEquals("Submit my assignment", parsed!!.taskTitle)
-        assertEquals(25, parsed.scheduledDateTime.dayOfMonth)
-        assertEquals(9, parsed.scheduledDateTime.hour)
-        assertTrue(parsed.isTimeAmbiguous)
+        assertTrue(outcome is VoiceParseOutcome.NeedsClarification)
+        assertEquals(
+            "Submit my assignment",
+            (outcome as VoiceParseOutcome.NeedsClarification).extractedTask
+        )
     }
 
     @Test
@@ -114,5 +114,30 @@ class VoiceCommandParserTest {
 
         val noTime = VoiceCommandParser.parseOutcome("Hey Nova, remind me to carry food", fixedNow)
         assertTrue(noTime is VoiceParseOutcome.NeedsClarification)
+        assertEquals("Carry food", (noTime as VoiceParseOutcome.NeedsClarification).extractedTask)
+    }
+
+    @Test
+    fun `strips set me a reminder to intent prefix completely`() {
+        val missingTime = VoiceCommandParser.parseOutcome("Set me a reminder to carry food.", fixedNow)
+        assertTrue(missingTime is VoiceParseOutcome.NeedsClarification)
+        val clar = missingTime as VoiceParseOutcome.NeedsClarification
+        assertEquals("Carry food", clar.extractedTask)
+
+        val withTime = VoiceCommandParser.parseOutcome(
+            "Hey Nova, set me a reminder to carry food at 8 PM.",
+            fixedNow
+        )
+        assertTrue(withTime is VoiceParseOutcome.Parsed)
+        val cmd = (withTime as VoiceParseOutcome.Parsed).command
+        assertEquals("Carry food", cmd.taskTitle)
+        assertEquals(20, cmd.scheduledDateTime.hour)
+
+        val vagueMorning = VoiceCommandParser.parseOutcome(
+            "Remind me to call dad tomorrow morning.",
+            fixedNow
+        )
+        assertTrue(vagueMorning is VoiceParseOutcome.NeedsClarification)
+        assertEquals("Call dad", (vagueMorning as VoiceParseOutcome.NeedsClarification).extractedTask)
     }
 }

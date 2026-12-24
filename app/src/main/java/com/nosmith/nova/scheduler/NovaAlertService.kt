@@ -4,13 +4,12 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.media.AudioAttributes
-import android.media.Ringtone
-import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
 import com.nosmith.nova.NovaApplication
+import com.nosmith.nova.audio.NovaSoundEffect
 import com.nosmith.nova.domain.scheduler.AlarmPhase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,16 +20,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Foreground service that executes persistent alarm chime + TTS voice announcement
+ * Foreground service that executes persistent synthesized alarm SFX + TTS voice announcement
  * for MAIN_ALERT and REPEAT_ALERT, keeping the CPU awake in background / lockscreen
- * until the utterance completes. Remains foregrounded until user completes the reminder.
+ * until the utterance completes.
  */
 class NovaAlertService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var activeJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
-    private var activeRingtone: Ringtone? = null
     private var lastAnnouncementKey: String? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -59,6 +57,7 @@ class NovaAlertService : Service() {
         activeJob = serviceScope.launch {
             val entity = app.database.reminderDao().getById(reminderId)
             if (entity == null || entity.isCompleted || !entity.isEnabled || !app.preferences.isMasterEnabled()) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return@launch
             }
@@ -78,26 +77,29 @@ class NovaAlertService : Service() {
                 return@launch
             }
             lastAnnouncementKey = dedupKey
+            Log.i("NovaAlertService", "Executing $phase repeat=${entity.repeatCount} for id=$reminderId")
 
             acquireWakeLock()
             try {
                 app.haptics.pulseRepeatAlarm(entity.repeatCount)
-                playShortAlarmChime()
-                delay(1800L)
-                stopRingtone()
+                val sfx = if (phase == AlarmPhase.REPEAT_ALERT) {
+                    NovaSoundEffect.REPEAT_ALARM
+                } else {
+                    NovaSoundEffect.MAIN_ALARM
+                }
+                // Play alarm SFX synchronously before TTS so they never overlap
+                app.soundEngine.playBlocking(sfx, isAlarmStream = true)
 
-                // Re-verify not completed while chime was playing
                 val fresh = app.database.reminderDao().getById(reminderId)
                 if (fresh != null && !fresh.isCompleted && fresh.isEnabled && app.preferences.isTtsEnabled()) {
                     var spoken = false
                     app.announcer.announceReminder(fresh.title) {
                         spoken = true
                     }
-                    // Wait up to 8 seconds for TTS utterance to complete while holding wake lock
                     var waited = 0L
-                    while (!spoken && waited < 8_000L) {
-                        delay(150L)
-                        waited += 150L
+                    while (!spoken && waited < 9_000L) {
+                        delay(120L)
+                        waited += 120L
                     }
                 }
             } finally {
@@ -108,28 +110,12 @@ class NovaAlertService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun playShortAlarmChime() {
-        stopRingtone()
-        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        val ringtone = RingtoneManager.getRingtone(applicationContext, uri) ?: return
-        ringtone.audioAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        activeRingtone = ringtone
-        runCatching { ringtone.play() }
-    }
-
-    private fun stopRingtone() {
-        runCatching { activeRingtone?.stop() }
-        activeRingtone = null
-    }
-
     private fun stopChimeAndTts() {
         activeJob?.cancel()
-        stopRingtone()
-        (applicationContext as? NovaApplication)?.announcer?.stop()
+        val app = applicationContext as? NovaApplication
+        app?.soundEngine?.stop()
+        app?.announcer?.stop()
+        app?.haptics?.cancel()
         releaseWakeLock()
     }
 

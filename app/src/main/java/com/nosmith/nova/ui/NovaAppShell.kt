@@ -24,9 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.nosmith.nova.NovaApplication
+import com.nosmith.nova.domain.model.ParsedVoiceCommand
 import com.nosmith.nova.domain.model.Reminder
 import com.nosmith.nova.haptics.NovaHapticsEngine
 import com.nosmith.nova.notification.NovaTtsVoiceOption
+import com.nosmith.nova.notification.NovaVoiceAudit
 import com.nosmith.nova.notification.NovaVoiceProfile
 import com.nosmith.nova.ui.components.NovaMorphingTabBar
 import com.nosmith.nova.ui.components.NovaStatusTag
@@ -46,23 +48,30 @@ fun NovaAppShell(
     speechState: SpeechState,
     isVoiceOverlayVisible: Boolean,
     voiceClarification: String?,
-    voiceConfirmedCommand: String?,
+    extractedTaskHint: String?,
+    pendingVoiceCommand: ParsedVoiceCommand?,
     isVoiceConfirmed: Boolean,
     toasts: List<NovaToastMessage>,
     masterEnabled: Boolean,
     wakeWordEnabled: Boolean,
     ttsEnabled: Boolean,
+    sfxEnabled: Boolean,
+    hapticsEnabled: Boolean,
+    reducedMotion: Boolean,
     ttsVoiceProfile: NovaVoiceProfile,
     ttsSpeechRate: Float,
     ttsPitch: Float,
     ttsVoiceName: String?,
     availableVoices: List<NovaTtsVoiceOption>,
-    isVoiceNetworkDependent: Boolean,
+    voiceAudit: NovaVoiceAudit,
     exactAlarmGranted: Boolean,
     overlayGranted: Boolean,
     onToggleMaster: (Boolean) -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleTts: (Boolean) -> Unit,
+    onToggleSfx: (Boolean) -> Unit,
+    onToggleHaptics: (Boolean) -> Unit,
+    onToggleReducedMotion: (Boolean) -> Unit,
     onSelectVoiceProfile: (NovaVoiceProfile) -> Unit,
     onSelectSpeechRate: (Float) -> Unit,
     onSelectPitch: (Float) -> Unit,
@@ -75,6 +84,7 @@ fun NovaAppShell(
     onOpenAppInfoSettings: () -> Unit,
     onStartVoice: () -> Unit,
     onStopVoice: () -> Unit,
+    onConfirmVoiceCommand: () -> Unit,
     onDismissVoiceOverlay: () -> Unit,
     onDismissToast: (Long) -> Unit,
     onCreateManual: (String, Long) -> Unit,
@@ -89,7 +99,6 @@ fun NovaAppShell(
         (context.applicationContext as? NovaApplication)?.haptics ?: NovaHapticsEngine(context)
     }
 
-    // 0 = QUEUE, 1 = VOICE (Floating HUD trigger), 2 = CREATE, 3 = CONFIG
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = remember { listOf("QUEUE", "VOICE", "CREATE", "CONFIG") }
     val completedCount = remember(reminders) { reminders.count { it.isCompleted } }
@@ -113,7 +122,7 @@ fun NovaAppShell(
                         color = NovaColors.White
                     )
                     Text(
-                        text = "PROJECT 001 • PERSISTENT REMINDER ENGINE",
+                        text = "4.0 • 120HZ CYBERPUNK REMINDER ENGINE",
                         style = MaterialTheme.typography.labelSmall,
                         color = NovaColors.SignalRed
                     )
@@ -122,7 +131,7 @@ fun NovaAppShell(
                     label = if (masterEnabled) "ARMED" else "OFF",
                     active = masterEnabled,
                     modifier = Modifier.clickable {
-                        haptics.pulseButton()
+                        haptics.pulseButtonPress()
                         onToggleMaster(!masterEnabled)
                     }
                 )
@@ -134,7 +143,6 @@ fun NovaAppShell(
                 selectedIndex = selectedTab,
                 onSelect = { index ->
                     if (index == 1) {
-                        // VOICE triggers the floating translucent HUD above the current screen
                         onStartVoice()
                     } else {
                         selectedTab = index
@@ -178,18 +186,24 @@ fun NovaAppShell(
                     masterEnabled = masterEnabled,
                     wakeWordEnabled = wakeWordEnabled,
                     ttsEnabled = ttsEnabled,
+                    sfxEnabled = sfxEnabled,
+                    hapticsEnabled = hapticsEnabled,
+                    reducedMotion = reducedMotion,
                     ttsVoiceProfile = ttsVoiceProfile,
                     ttsSpeechRate = ttsSpeechRate,
                     ttsPitch = ttsPitch,
                     ttsVoiceName = ttsVoiceName,
                     availableVoices = availableVoices,
-                    isVoiceNetworkDependent = isVoiceNetworkDependent,
+                    voiceAudit = voiceAudit,
                     exactAlarmGranted = exactAlarmGranted,
                     overlayGranted = overlayGranted,
                     completedCount = completedCount,
                     onToggleMaster = onToggleMaster,
                     onToggleWakeWord = onToggleWakeWord,
                     onToggleTts = onToggleTts,
+                    onToggleSfx = onToggleSfx,
+                    onToggleHaptics = onToggleHaptics,
+                    onToggleReducedMotion = onToggleReducedMotion,
                     onSelectVoiceProfile = onSelectVoiceProfile,
                     onSelectSpeechRate = onSelectSpeechRate,
                     onSelectPitch = onSelectPitch,
@@ -204,13 +218,14 @@ fun NovaAppShell(
                 )
             }
 
-            // Floating translucent Voice HUD over the visible screen (never replaces with black)
             FloatingVoiceHud(
                 visible = isVoiceOverlayVisible,
                 speechState = speechState,
-                recognizedCommand = voiceConfirmedCommand,
+                pendingCommand = pendingVoiceCommand,
                 clarificationPrompt = voiceClarification,
+                extractedTaskHint = extractedTaskHint,
                 isConfirmed = isVoiceConfirmed,
+                onConfirmCommand = onConfirmVoiceCommand,
                 onRetry = onStartVoice,
                 onDismiss = onDismissVoiceOverlay,
                 modifier = Modifier
@@ -218,7 +233,6 @@ fun NovaAppShell(
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             )
 
-            // Layered toast notification stack
             NovaToastStack(
                 toasts = toasts,
                 onDismiss = onDismissToast,

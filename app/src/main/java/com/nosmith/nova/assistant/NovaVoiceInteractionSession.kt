@@ -27,6 +27,8 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.nosmith.nova.NovaApplication
+import com.nosmith.nova.audio.NovaSoundEffect
+import com.nosmith.nova.domain.model.ParsedVoiceCommand
 import com.nosmith.nova.domain.parser.VoiceCommandParser
 import com.nosmith.nova.domain.parser.VoiceParseOutcome
 import com.nosmith.nova.ui.hud.AlertHud
@@ -42,11 +44,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 
 /**
  * Renders NOVA's translucent FloatingVoiceHud directly inside the Android system assistant overlay.
- * Preserves underlying screen visibility, distinguishes wake-only from commands, and persists locally.
  */
 class NovaVoiceInteractionSession(context: Context) :
     VoiceInteractionSession(context),
@@ -58,8 +58,9 @@ class NovaVoiceInteractionSession(context: Context) :
     private val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private lateinit var speechEngine: NovaSpeechEngine
-    private var recognizedCommand by mutableStateOf<String?>(null)
+    private var pendingCommand by mutableStateOf<ParsedVoiceCommand?>(null)
     private var clarificationPrompt by mutableStateOf<String?>(null)
+    private var extractedTaskHint by mutableStateOf<String?>(null)
     private var isConfirmed by mutableStateOf(false)
     private var lastTranscript = ""
     private var lastTranscriptAt = 0L
@@ -90,33 +91,28 @@ class NovaVoiceInteractionSession(context: Context) :
                     val now = ZonedDateTime.now(ZoneId.systemDefault())
                     when (val outcome = VoiceCommandParser.parseOutcome(state.text, now)) {
                         VoiceParseOutcome.WakeOnly -> {
+                            app.soundEngine.play(NovaSoundEffect.LISTENING)
                             clarificationPrompt = null
-                            recognizedCommand = null
+                            extractedTaskHint = null
+                            pendingCommand = null
                             speechEngine.startListening()
                         }
 
                         is VoiceParseOutcome.NeedsClarification -> {
                             app.haptics.pulseError()
                             clarificationPrompt = outcome.reason
+                            extractedTaskHint = outcome.extractedTask
+                            pendingCommand = null
                             isConfirmed = false
                         }
 
                         is VoiceParseOutcome.Parsed -> {
-                            val parsed = outcome.command
-                            app.repository.createReminder(
-                                title = parsed.taskTitle,
-                                scheduledAtMillis = parsed.scheduledDateTime.toInstant().toEpochMilli(),
-                                timezoneId = parsed.scheduledDateTime.zone.id
-                            )
-                            val timeText = parsed.scheduledDateTime.format(
-                                DateTimeFormatter.ofPattern("MMM dd, HH:mm")
-                            )
-                            recognizedCommand = "${parsed.taskTitle} @ $timeText"
+                            app.soundEngine.play(NovaSoundEffect.COMMAND_RECOGNIZED)
+                            app.haptics.pulseButtonPress()
+                            pendingCommand = outcome.command
                             clarificationPrompt = null
-                            isConfirmed = true
-                            app.haptics.pulseSuccess()
-                            delay(1400L)
-                            finish()
+                            extractedTaskHint = null
+                            isConfirmed = false
                         }
                     }
                 }
@@ -155,16 +151,38 @@ class NovaVoiceInteractionSession(context: Context) :
                             FloatingVoiceHud(
                                 visible = true,
                                 speechState = speechState,
-                                recognizedCommand = recognizedCommand,
+                                pendingCommand = pendingCommand,
                                 clarificationPrompt = clarificationPrompt,
+                                extractedTaskHint = extractedTaskHint,
                                 isConfirmed = isConfirmed,
+                                onConfirmCommand = {
+                                    val cmd = pendingCommand ?: return@FloatingVoiceHud
+                                    sessionScope.launch {
+                                        app.repository.createReminder(
+                                            title = cmd.taskTitle,
+                                            scheduledAtMillis = cmd.scheduledDateTime.toInstant().toEpochMilli(),
+                                            timezoneId = cmd.scheduledDateTime.zone.id
+                                        )
+                                        isConfirmed = true
+                                        app.haptics.pulseSuccess()
+                                        app.soundEngine.play(NovaSoundEffect.SUCCESS)
+                                        delay(900L)
+                                        finish()
+                                    }
+                                },
                                 onRetry = {
                                     clarificationPrompt = null
-                                    recognizedCommand = null
+                                    extractedTaskHint = null
+                                    pendingCommand = null
                                     isConfirmed = false
+                                    app.soundEngine.play(NovaSoundEffect.MIC_ON)
                                     speechEngine.startListening()
                                 },
-                                onDismiss = { finish() }
+                                onDismiss = {
+                                    app.soundEngine.play(NovaSoundEffect.MIC_OFF)
+                                    app.haptics.pulseMicOff()
+                                    finish()
+                                }
                             )
                         }
                     }
@@ -178,8 +196,12 @@ class NovaVoiceInteractionSession(context: Context) :
         super.onShow(args, showFlags)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-        recognizedCommand = null
+        val app = context.applicationContext as NovaApplication
+        app.haptics.pulseVoiceActivate()
+        app.soundEngine.play(NovaSoundEffect.MIC_ON)
+        pendingCommand = null
         clarificationPrompt = null
+        extractedTaskHint = null
         isConfirmed = false
         speechEngine.startListening()
     }

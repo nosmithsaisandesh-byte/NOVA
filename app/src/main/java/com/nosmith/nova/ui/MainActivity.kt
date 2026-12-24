@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nosmith.nova.ui.dashboard.NovaViewModel
 import com.nosmith.nova.ui.theme.NovaTheme
+import com.nosmith.nova.ui.theme.ProvideNovaMotion
 import com.nosmith.nova.voice.WakeWordService
 
 class MainActivity : ComponentActivity() {
@@ -37,6 +39,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        requestHighRefreshRateMode()
         requestBaselinePermissions()
 
         if (intent?.getBooleanExtra(WakeWordService.EXTRA_START_LISTENING, false) == true) {
@@ -50,68 +53,82 @@ class MainActivity : ComponentActivity() {
                 val speechState by viewModel.speechState.collectAsStateWithLifecycle()
                 val isVoiceOverlayVisible by viewModel.isVoiceOverlayVisible.collectAsStateWithLifecycle()
                 val voiceClarification by viewModel.voiceClarification.collectAsStateWithLifecycle()
-                val voiceConfirmedCommand by viewModel.voiceConfirmedCommand.collectAsStateWithLifecycle()
+                val extractedTaskHint by viewModel.extractedTaskHint.collectAsStateWithLifecycle()
+                val pendingVoiceCommand by viewModel.pendingVoiceCommand.collectAsStateWithLifecycle()
                 val isVoiceConfirmed by viewModel.isVoiceConfirmed.collectAsStateWithLifecycle()
                 val toasts by viewModel.toasts.collectAsStateWithLifecycle()
 
                 val masterEnabled by viewModel.masterEnabled.collectAsStateWithLifecycle()
                 val wakeWordEnabled by viewModel.wakeWordEnabled.collectAsStateWithLifecycle()
                 val ttsEnabled by viewModel.ttsEnabled.collectAsStateWithLifecycle()
+                val sfxEnabled by viewModel.sfxEnabled.collectAsStateWithLifecycle()
+                val hapticsEnabled by viewModel.hapticsEnabled.collectAsStateWithLifecycle()
+                val reducedMotion by viewModel.reducedMotion.collectAsStateWithLifecycle()
                 val ttsVoiceProfile by viewModel.ttsVoiceProfile.collectAsStateWithLifecycle()
                 val ttsSpeechRate by viewModel.ttsSpeechRate.collectAsStateWithLifecycle()
                 val ttsPitch by viewModel.ttsPitch.collectAsStateWithLifecycle()
                 val ttsVoiceName by viewModel.ttsVoiceName.collectAsStateWithLifecycle()
 
-                NovaAppShell(
-                    reminders = reminders,
-                    activeAlert = activeAlert,
-                    speechState = speechState,
-                    isVoiceOverlayVisible = isVoiceOverlayVisible,
-                    voiceClarification = voiceClarification,
-                    voiceConfirmedCommand = voiceConfirmedCommand,
-                    isVoiceConfirmed = isVoiceConfirmed,
-                    toasts = toasts,
-                    masterEnabled = masterEnabled,
-                    wakeWordEnabled = wakeWordEnabled,
-                    ttsEnabled = ttsEnabled,
-                    ttsVoiceProfile = ttsVoiceProfile,
-                    ttsSpeechRate = ttsSpeechRate,
-                    ttsPitch = ttsPitch,
-                    ttsVoiceName = ttsVoiceName,
-                    availableVoices = viewModel.getAvailableVoices(),
-                    isVoiceNetworkDependent = viewModel.isSelectedVoiceNetworkDependent(),
-                    exactAlarmGranted = viewModel.canScheduleExactAlarms(),
-                    overlayGranted = Settings.canDrawOverlays(this),
-                    onToggleMaster = viewModel::setMasterEnabled,
-                    onToggleWakeWord = { enable ->
-                        if (enable && !hasAudioPermission()) {
-                            permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
-                        } else {
-                            viewModel.setWakeWordEnabled(enable)
-                        }
-                    },
-                    onToggleTts = viewModel::setTtsEnabled,
-                    onSelectVoiceProfile = viewModel::setTtsVoiceProfile,
-                    onSelectSpeechRate = viewModel::setTtsSpeechRate,
-                    onSelectPitch = viewModel::setTtsPitch,
-                    onSelectVoice = viewModel::setTtsVoiceName,
-                    onTestVoice = viewModel::testVoice,
-                    onOpenTtsSettings = { openTtsSettings() },
-                    onOpenOverlaySettings = { openOverlaySettings() },
-                    onOpenExactAlarmSettings = { openExactAlarmSettings() },
-                    onOpenAssistantSettings = { openAssistantSettings() },
-                    onOpenAppInfoSettings = { openAppInfoSettings() },
-                    onStartVoice = { launchVoiceWithPermission() },
-                    onStopVoice = viewModel::stopVoiceCapture,
-                    onDismissVoiceOverlay = viewModel::dismissVoiceOverlay,
-                    onDismissToast = viewModel::dismissToast,
-                    onCreateManual = viewModel::createManualReminder,
-                    onUpdateReminder = viewModel::updateReminder,
-                    onToggleReminder = viewModel::toggleReminderEnabled,
-                    onCompleteReminder = viewModel::completeReminder,
-                    onDeleteReminder = viewModel::deleteReminder,
-                    onClearCompleted = viewModel::clearCompleted
-                )
+                ProvideNovaMotion(userReducedMotion = reducedMotion) {
+                    NovaAppShell(
+                        reminders = reminders,
+                        activeAlert = activeAlert,
+                        speechState = speechState,
+                        isVoiceOverlayVisible = isVoiceOverlayVisible,
+                        voiceClarification = voiceClarification,
+                        extractedTaskHint = extractedTaskHint,
+                        pendingVoiceCommand = pendingVoiceCommand,
+                        isVoiceConfirmed = isVoiceConfirmed,
+                        toasts = toasts,
+                        masterEnabled = masterEnabled,
+                        wakeWordEnabled = wakeWordEnabled,
+                        ttsEnabled = ttsEnabled,
+                        sfxEnabled = sfxEnabled,
+                        hapticsEnabled = hapticsEnabled,
+                        reducedMotion = reducedMotion,
+                        ttsVoiceProfile = ttsVoiceProfile,
+                        ttsSpeechRate = ttsSpeechRate,
+                        ttsPitch = ttsPitch,
+                        ttsVoiceName = ttsVoiceName,
+                        availableVoices = viewModel.getAvailableVoices(),
+                        voiceAudit = viewModel.auditVoices(),
+                        exactAlarmGranted = viewModel.canScheduleExactAlarms(),
+                        overlayGranted = Settings.canDrawOverlays(this),
+                        onToggleMaster = viewModel::setMasterEnabled,
+                        onToggleWakeWord = { enable ->
+                            if (enable && !hasAudioPermission()) {
+                                permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                            } else {
+                                viewModel.setWakeWordEnabled(enable)
+                            }
+                        },
+                        onToggleTts = viewModel::setTtsEnabled,
+                        onToggleSfx = viewModel::setSfxEnabled,
+                        onToggleHaptics = viewModel::setHapticsEnabled,
+                        onToggleReducedMotion = viewModel::setReducedMotion,
+                        onSelectVoiceProfile = viewModel::setTtsVoiceProfile,
+                        onSelectSpeechRate = viewModel::setTtsSpeechRate,
+                        onSelectPitch = viewModel::setTtsPitch,
+                        onSelectVoice = viewModel::setTtsVoiceName,
+                        onTestVoice = viewModel::testVoice,
+                        onOpenTtsSettings = { openTtsSettings() },
+                        onOpenOverlaySettings = { openOverlaySettings() },
+                        onOpenExactAlarmSettings = { openExactAlarmSettings() },
+                        onOpenAssistantSettings = { openAssistantSettings() },
+                        onOpenAppInfoSettings = { openAppInfoSettings() },
+                        onStartVoice = { launchVoiceWithPermission() },
+                        onStopVoice = viewModel::stopVoiceCapture,
+                        onConfirmVoiceCommand = viewModel::confirmPendingVoiceCommand,
+                        onDismissVoiceOverlay = viewModel::dismissVoiceOverlay,
+                        onDismissToast = viewModel::dismissToast,
+                        onCreateManual = viewModel::createManualReminder,
+                        onUpdateReminder = viewModel::updateReminder,
+                        onToggleReminder = viewModel::toggleReminderEnabled,
+                        onCompleteReminder = viewModel::completeReminder,
+                        onDeleteReminder = viewModel::deleteReminder,
+                        onClearCompleted = viewModel::clearCompleted
+                    )
+                }
             }
         }
     }
@@ -176,6 +193,28 @@ class MainActivity : ComponentActivity() {
             data = Uri.parse("package:$packageName")
         }
         startActivity(intent)
+    }
+
+    private fun requestHighRefreshRateMode() {
+        val currentDisplay: Display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay
+        } ?: return
+
+        val best120Mode = currentDisplay.supportedModes
+            .filter {
+                it.physicalWidth == currentDisplay.mode.physicalWidth &&
+                    it.physicalHeight == currentDisplay.mode.physicalHeight
+            }
+            .maxByOrNull { it.refreshRate }
+
+        if (best120Mode != null) {
+            val params = window.attributes
+            params.preferredDisplayModeId = best120Mode.modeId
+            window.attributes = params
+        }
     }
 
     private fun openTtsSettings() {

@@ -1,12 +1,14 @@
 package com.nosmith.nova.data.repository
 
 import android.content.Context
+import com.nosmith.nova.audio.NovaSoundEngine
 import com.nosmith.nova.data.db.ReminderDao
 import com.nosmith.nova.data.db.ReminderEntity
 import com.nosmith.nova.data.preferences.NovaPreferences
 import com.nosmith.nova.domain.model.Reminder
 import com.nosmith.nova.domain.model.RepeatState
 import com.nosmith.nova.domain.scheduler.ReminderScheduleCalculator
+import com.nosmith.nova.haptics.NovaHapticsEngine
 import com.nosmith.nova.notification.NovaAnnouncer
 import com.nosmith.nova.notification.NovaNotificationManager
 import com.nosmith.nova.scheduler.NovaAlertService
@@ -24,6 +26,8 @@ class ReminderRepository(
     private val scheduler: ReminderScheduler,
     private val notifications: NovaNotificationManager,
     private val announcer: NovaAnnouncer,
+    private val soundEngine: NovaSoundEngine,
+    private val haptics: NovaHapticsEngine,
     private val preferences: NovaPreferences
 ) {
     fun observeAllReminders(): Flow<List<Reminder>> =
@@ -149,6 +153,8 @@ class ReminderRepository(
         scheduler.cancelAllForReminder(id)
         notifications.cancelReminderNotification(id)
         announcer.stop()
+        soundEngine.stop()
+        haptics.cancel()
         NovaAlertService.stop(appContext)
 
         dao.update(
@@ -167,6 +173,8 @@ class ReminderRepository(
         scheduler.cancelAllForReminder(id)
         notifications.cancelReminderNotification(id)
         announcer.stop()
+        soundEngine.stop()
+        haptics.cancel()
         NovaAlertService.stop(appContext)
         dao.deleteById(id)
     }

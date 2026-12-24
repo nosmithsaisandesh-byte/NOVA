@@ -1,6 +1,7 @@
 package com.nosmith.nova
 
 import android.app.Application
+import com.nosmith.nova.audio.NovaSoundEngine
 import com.nosmith.nova.data.db.NovaDatabase
 import com.nosmith.nova.data.preferences.NovaPreferences
 import com.nosmith.nova.data.repository.ReminderRepository
@@ -17,6 +18,8 @@ class NovaApplication : Application() {
         private set
     lateinit var haptics: NovaHapticsEngine
         private set
+    lateinit var soundEngine: NovaSoundEngine
+        private set
     lateinit var scheduler: ReminderScheduler
         private set
     lateinit var notifications: NovaNotificationManager
@@ -30,7 +33,8 @@ class NovaApplication : Application() {
         super.onCreate()
         database = NovaDatabase.getInstance(this)
         preferences = NovaPreferences(this)
-        haptics = NovaHapticsEngine(this)
+        haptics = NovaHapticsEngine(this, preferences)
+        soundEngine = NovaSoundEngine(preferences).apply { preload() }
         scheduler = ReminderScheduler(this)
         notifications = NovaNotificationManager(this)
         notifications.ensureChannels()
@@ -42,6 +46,8 @@ class NovaApplication : Application() {
             scheduler = scheduler,
             notifications = notifications,
             announcer = announcer,
+            soundEngine = soundEngine,
+            haptics = haptics,
             preferences = preferences
         )
     }

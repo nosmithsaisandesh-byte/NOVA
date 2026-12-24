@@ -7,10 +7,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.nosmith.nova.domain.model.ParsedVoiceCommand
 import com.nosmith.nova.ui.components.NovaHudFrame
 import com.nosmith.nova.ui.components.NovaSpinnerToCheck
 import com.nosmith.nova.ui.components.NovaStatusTag
@@ -50,18 +47,22 @@ import com.nosmith.nova.ui.theme.NovaColors
 import com.nosmith.nova.ui.theme.NovaMotion
 import com.nosmith.nova.ui.theme.rememberReducedMotion
 import com.nosmith.nova.voice.SpeechState
+import java.time.format.DateTimeFormatter
 
 /**
- * Compact floating cyberpunk voice HUD.
- * Designed with a translucent dark backdrop so the underlying Android screen/app remains visible.
+ * Compact floating translucent cyberpunk voice HUD.
+ * Shows extracted reminder preview with Confirm / Cancel actions before committing,
+ * and keeps the underlying Android screen visible.
  */
 @Composable
 fun FloatingVoiceHud(
     visible: Boolean,
     speechState: SpeechState,
-    recognizedCommand: String?,
+    pendingCommand: ParsedVoiceCommand?,
     clarificationPrompt: String?,
+    extractedTaskHint: String?,
     isConfirmed: Boolean,
+    onConfirmCommand: () -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
@@ -89,14 +90,8 @@ fun FloatingVoiceHud(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(NovaMotion.fastTween(180)) + scaleIn(
-            initialScale = 0.94f,
-            animationSpec = NovaMotion.snappySpring()
-        ),
-        exit = fadeOut(NovaMotion.fastTween(150)) + scaleOut(
-            targetScale = 0.94f,
-            animationSpec = NovaMotion.fastTween(150)
-        ),
+        enter = NovaMotion.overlayEnter(reducedMotion),
+        exit = NovaMotion.overlayExit(reducedMotion),
         modifier = modifier
     ) {
         NovaHudFrame(
@@ -128,7 +123,6 @@ fun FloatingVoiceHud(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Animated circular listening indicator
                     if (isConfirmed) {
                         NovaSpinnerToCheck(isComplete = true)
                     } else {
@@ -152,12 +146,13 @@ fun FloatingVoiceHud(
 
                     NovaStatusTag(
                         label = when {
-                            isConfirmed -> "COMMAND LOCKED"
+                            isConfirmed -> "ARMED"
+                            pendingCommand != null -> "REVIEW TASK"
                             clarificationPrompt != null -> "CLARIFY"
                             speechState is SpeechState.Error -> "VOICE ERROR"
                             else -> "LIVE LISTENING"
                         },
-                        active = speechState is SpeechState.Listening || isConfirmed
+                        active = speechState is SpeechState.Listening || pendingCommand != null || isConfirmed
                     )
 
                     Spacer(modifier = Modifier.weight(1f))
@@ -175,28 +170,98 @@ fun FloatingVoiceHud(
                 }
 
                 when {
-                    isConfirmed && recognizedCommand != null -> {
+                    pendingCommand != null && !isConfirmed -> {
+                        val timeText = pendingCommand.scheduledDateTime
+                            .format(DateTimeFormatter.ofPattern("MMM dd • HH:mm"))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, NovaColors.DeepRed)
+                                .background(NovaColors.TrueBlack)
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "EXTRACTED TASK",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NovaColors.SignalRed
+                            )
+                            Text(
+                                text = pendingCommand.taskTitle,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = NovaColors.White
+                            )
+                            Text(
+                                text = "SCHEDULE: $timeText (${pendingCommand.scheduledDateTime.zone.id})",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NovaColors.Muted
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .border(1.dp, NovaColors.BorderDim)
+                                    .background(NovaColors.TrueBlack)
+                                    .clickable(onClick = onDismiss)
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "CANCEL",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NovaColors.Muted
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(NovaColors.SignalRed)
+                                    .clickable(onClick = onConfirmCommand)
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "> CONFIRM",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NovaColors.TrueBlack
+                                )
+                            }
+                        }
+                    }
+
+                    isConfirmed && pendingCommand != null -> {
                         Text(
-                            text = "> $recognizedCommand",
+                            text = "> ARMED: ${pendingCommand.taskTitle}",
                             style = MaterialTheme.typography.titleMedium,
                             color = NovaColors.White
                         )
                     }
 
                     clarificationPrompt != null -> {
+                        if (extractedTaskHint != null) {
+                            Text(
+                                text = "TASK: $extractedTaskHint",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = NovaColors.White
+                            )
+                        }
                         Text(
                             text = "> $clarificationPrompt",
                             style = MaterialTheme.typography.bodyLarge,
                             color = NovaColors.SignalRed
                         )
-                        RetryPill(onRetry = onRetry)
+                        RetryPill(onRetry = onRetry, onDismiss = onDismiss)
                     }
 
                     speechState is SpeechState.Listening -> {
                         NovaWaveform(rmsLevel = speechState.rmsLevel, modifier = Modifier.height(34.dp))
                         Text(
                             text = speechState.partialText.ifEmpty {
-                                "> SAY: \"HEY NOVA, REMIND ME TO CARRY FOOD AT 8 PM\""
+                                "> SAY: \"HEY NOVA, SET ME A REMINDER TO CARRY FOOD AT 8 PM\""
                             },
                             style = MaterialTheme.typography.bodyLarge,
                             color = if (speechState.partialText.isNotEmpty()) NovaColors.White else NovaColors.Muted
@@ -209,7 +274,7 @@ fun FloatingVoiceHud(
                             style = MaterialTheme.typography.bodyLarge,
                             color = NovaColors.SignalRed
                         )
-                        RetryPill(onRetry = onRetry)
+                        RetryPill(onRetry = onRetry, onDismiss = onDismiss)
                     }
 
                     else -> {
@@ -226,11 +291,24 @@ fun FloatingVoiceHud(
 }
 
 @Composable
-private fun RetryPill(onRetry: () -> Unit) {
+private fun RetryPill(onRetry: () -> Unit, onDismiss: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.End
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
     ) {
+        Box(
+            modifier = Modifier
+                .border(1.dp, NovaColors.BorderDim)
+                .background(NovaColors.TrueBlack)
+                .clickable(onClick = onDismiss)
+                .padding(horizontal = 12.dp, vertical = 7.dp)
+        ) {
+            Text(
+                text = "CANCEL",
+                style = MaterialTheme.typography.labelSmall,
+                color = NovaColors.Muted
+            )
+        }
         Box(
             modifier = Modifier
                 .border(1.dp, NovaColors.SignalRed)
