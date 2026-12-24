@@ -84,4 +84,35 @@ class VoiceCommandParserTest {
         assertNull(VoiceCommandParser.parse("", fixedNow))
         assertNull(VoiceCommandParser.parse("Nova, hello there", fixedNow))
     }
+
+    @Test
+    fun `wake phrase alone returns WakeOnly without creating reminder`() {
+        assertEquals(VoiceParseOutcome.WakeOnly, VoiceCommandParser.parseOutcome("Hey Nova", fixedNow))
+        assertEquals(VoiceParseOutcome.WakeOnly, VoiceCommandParser.parseOutcome("Nova", fixedNow))
+        assertEquals(VoiceParseOutcome.WakeOnly, VoiceCommandParser.parseOutcome("OK Nova!", fixedNow))
+    }
+
+    @Test
+    fun `parses Hey Nova commands accurately`() {
+        val food = VoiceCommandParser.parseOutcome("Hey Nova, remind me to carry food at 8 PM", fixedNow)
+        assertTrue(food is VoiceParseOutcome.Parsed)
+        val foodCmd = (food as VoiceParseOutcome.Parsed).command
+        assertEquals("Carry food", foodCmd.taskTitle)
+        assertEquals(20, foodCmd.scheduledDateTime.hour)
+
+        val study = VoiceCommandParser.parseOutcome("Hey Nova, remind me to study in 15 minutes", fixedNow)
+        assertTrue(study is VoiceParseOutcome.Parsed)
+        val studyCmd = (study as VoiceParseOutcome.Parsed).command
+        assertEquals("Study", studyCmd.taskTitle)
+        assertEquals(fixedNow.plusMinutes(15), studyCmd.scheduledDateTime)
+    }
+
+    @Test
+    fun `unclear speech returns NeedsClarification`() {
+        val unclear = VoiceCommandParser.parseOutcome("Hey Nova, remind me", fixedNow)
+        assertTrue(unclear is VoiceParseOutcome.NeedsClarification)
+
+        val noTime = VoiceCommandParser.parseOutcome("Hey Nova, remind me to carry food", fixedNow)
+        assertTrue(noTime is VoiceParseOutcome.NeedsClarification)
+    }
 }

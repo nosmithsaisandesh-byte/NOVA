@@ -6,9 +6,11 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import com.nosmith.nova.NovaApplication
 import com.nosmith.nova.notification.NovaNotificationManager
 import com.nosmith.nova.ui.MainActivity
+import com.nosmith.nova.ui.overlay.FloatingVoiceOverlayService
 
 /**
  * User-controlled foreground service for on-device wake-word standby.
@@ -39,11 +41,15 @@ class WakeWordService : Service() {
 
         if (wakeEngine == null) {
             wakeEngine = WakeWordEngine(this) {
-                val launch = Intent(this, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    putExtra(EXTRA_START_LISTENING, true)
+                if (Settings.canDrawOverlays(this)) {
+                    FloatingVoiceOverlayService.start(this)
+                } else {
+                    val launch = Intent(this, MainActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        putExtra(EXTRA_START_LISTENING, true)
+                    }
+                    startActivity(launch)
                 }
-                startActivity(launch)
             }
         }
         wakeEngine?.start()

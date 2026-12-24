@@ -3,6 +3,8 @@ package com.nosmith.nova.scheduler
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
+import android.media.ToneGenerator
 import com.nosmith.nova.NovaApplication
 import com.nosmith.nova.domain.model.RepeatState
 import com.nosmith.nova.domain.scheduler.AlarmPhase
@@ -73,6 +75,11 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 dao.update(updated)
                 app.scheduler.schedule(entity.id, entity.scheduleGeneration, mainPlan)
                 app.notifications.showReminderAlert(updated.toDomain(), AlarmPhase.PRE_ALERT)
+                app.haptics.pulseWarning()
+                runCatching {
+                    val tone = ToneGenerator(AudioManager.STREAM_ALARM, 85)
+                    tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 320)
+                }
             }
 
             AlarmPhase.MAIN_ALERT, AlarmPhase.REPEAT_ALERT -> {

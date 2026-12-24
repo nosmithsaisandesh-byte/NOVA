@@ -39,8 +39,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         requestBaselinePermissions()
 
-        val launchedFromWakeWord = intent?.getBooleanExtra(WakeWordService.EXTRA_START_LISTENING, false) == true
-        if (launchedFromWakeWord) {
+        if (intent?.getBooleanExtra(WakeWordService.EXTRA_START_LISTENING, false) == true) {
             launchVoiceWithPermission()
         }
 
@@ -49,25 +48,40 @@ class MainActivity : ComponentActivity() {
                 val reminders by viewModel.reminders.collectAsStateWithLifecycle()
                 val activeAlert by viewModel.activeAlert.collectAsStateWithLifecycle()
                 val speechState by viewModel.speechState.collectAsStateWithLifecycle()
+                val isVoiceOverlayVisible by viewModel.isVoiceOverlayVisible.collectAsStateWithLifecycle()
+                val voiceClarification by viewModel.voiceClarification.collectAsStateWithLifecycle()
+                val voiceConfirmedCommand by viewModel.voiceConfirmedCommand.collectAsStateWithLifecycle()
+                val isVoiceConfirmed by viewModel.isVoiceConfirmed.collectAsStateWithLifecycle()
+                val toasts by viewModel.toasts.collectAsStateWithLifecycle()
+
                 val masterEnabled by viewModel.masterEnabled.collectAsStateWithLifecycle()
                 val wakeWordEnabled by viewModel.wakeWordEnabled.collectAsStateWithLifecycle()
                 val ttsEnabled by viewModel.ttsEnabled.collectAsStateWithLifecycle()
+                val ttsVoiceProfile by viewModel.ttsVoiceProfile.collectAsStateWithLifecycle()
                 val ttsSpeechRate by viewModel.ttsSpeechRate.collectAsStateWithLifecycle()
+                val ttsPitch by viewModel.ttsPitch.collectAsStateWithLifecycle()
                 val ttsVoiceName by viewModel.ttsVoiceName.collectAsStateWithLifecycle()
-                val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
 
                 NovaAppShell(
                     reminders = reminders,
                     activeAlert = activeAlert,
                     speechState = speechState,
+                    isVoiceOverlayVisible = isVoiceOverlayVisible,
+                    voiceClarification = voiceClarification,
+                    voiceConfirmedCommand = voiceConfirmedCommand,
+                    isVoiceConfirmed = isVoiceConfirmed,
+                    toasts = toasts,
                     masterEnabled = masterEnabled,
                     wakeWordEnabled = wakeWordEnabled,
                     ttsEnabled = ttsEnabled,
+                    ttsVoiceProfile = ttsVoiceProfile,
                     ttsSpeechRate = ttsSpeechRate,
+                    ttsPitch = ttsPitch,
                     ttsVoiceName = ttsVoiceName,
-                    availableVoices = viewModel.getAvailableLocalVoices(),
+                    availableVoices = viewModel.getAvailableVoices(),
+                    isVoiceNetworkDependent = viewModel.isSelectedVoiceNetworkDependent(),
                     exactAlarmGranted = viewModel.canScheduleExactAlarms(),
-                    statusBanner = statusBanner,
+                    overlayGranted = Settings.canDrawOverlays(this),
                     onToggleMaster = viewModel::setMasterEnabled,
                     onToggleWakeWord = { enable ->
                         if (enable && !hasAudioPermission()) {
@@ -77,24 +91,26 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onToggleTts = viewModel::setTtsEnabled,
+                    onSelectVoiceProfile = viewModel::setTtsVoiceProfile,
                     onSelectSpeechRate = viewModel::setTtsSpeechRate,
+                    onSelectPitch = viewModel::setTtsPitch,
                     onSelectVoice = viewModel::setTtsVoiceName,
                     onTestVoice = viewModel::testVoice,
                     onOpenTtsSettings = { openTtsSettings() },
+                    onOpenOverlaySettings = { openOverlaySettings() },
                     onOpenExactAlarmSettings = { openExactAlarmSettings() },
                     onOpenAssistantSettings = { openAssistantSettings() },
                     onOpenAppInfoSettings = { openAppInfoSettings() },
                     onStartVoice = { launchVoiceWithPermission() },
                     onStopVoice = viewModel::stopVoiceCapture,
-                    onResetVoiceError = viewModel::resetVoiceError,
+                    onDismissVoiceOverlay = viewModel::dismissVoiceOverlay,
+                    onDismissToast = viewModel::dismissToast,
                     onCreateManual = viewModel::createManualReminder,
                     onUpdateReminder = viewModel::updateReminder,
                     onToggleReminder = viewModel::toggleReminderEnabled,
                     onCompleteReminder = viewModel::completeReminder,
                     onDeleteReminder = viewModel::deleteReminder,
-                    onClearCompleted = viewModel::clearCompleted,
-                    onDismissBanner = viewModel::dismissBanner,
-                    initialRoute = if (launchedFromWakeWord) NovaRoute.VOICE else NovaRoute.DASHBOARD
+                    onClearCompleted = viewModel::clearCompleted
                 )
             }
         }
@@ -133,6 +149,13 @@ class MainActivity : ComponentActivity() {
         if (needed.isNotEmpty()) {
             permissionLauncher.launch(needed.toTypedArray())
         }
+    }
+
+    private fun openOverlaySettings() {
+        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
+            data = Uri.parse("package:$packageName")
+        }
+        startActivity(intent)
     }
 
     private fun openExactAlarmSettings() {

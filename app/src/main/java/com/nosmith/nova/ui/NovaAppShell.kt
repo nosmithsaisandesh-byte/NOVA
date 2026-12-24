@@ -3,81 +3,95 @@ package com.nosmith.nova.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.nosmith.nova.NovaApplication
 import com.nosmith.nova.domain.model.Reminder
+import com.nosmith.nova.haptics.NovaHapticsEngine
 import com.nosmith.nova.notification.NovaTtsVoiceOption
+import com.nosmith.nova.notification.NovaVoiceProfile
+import com.nosmith.nova.ui.components.NovaMorphingTabBar
 import com.nosmith.nova.ui.components.NovaStatusTag
+import com.nosmith.nova.ui.components.NovaToastMessage
+import com.nosmith.nova.ui.components.NovaToastStack
 import com.nosmith.nova.ui.dashboard.NovaDashboardScreen
+import com.nosmith.nova.ui.overlay.FloatingVoiceHud
 import com.nosmith.nova.ui.screens.NovaCreateScreen
 import com.nosmith.nova.ui.screens.NovaSettingsScreen
-import com.nosmith.nova.ui.screens.NovaVoiceScreen
 import com.nosmith.nova.ui.theme.NovaColors
 import com.nosmith.nova.voice.SpeechState
-
-enum class NovaRoute(val label: String) {
-    DASHBOARD("QUEUE"),
-    VOICE("VOICE"),
-    CREATE("CREATE"),
-    SETTINGS("CONFIG")
-}
 
 @Composable
 fun NovaAppShell(
     reminders: List<Reminder>,
     activeAlert: Reminder?,
     speechState: SpeechState,
+    isVoiceOverlayVisible: Boolean,
+    voiceClarification: String?,
+    voiceConfirmedCommand: String?,
+    isVoiceConfirmed: Boolean,
+    toasts: List<NovaToastMessage>,
     masterEnabled: Boolean,
     wakeWordEnabled: Boolean,
     ttsEnabled: Boolean,
+    ttsVoiceProfile: NovaVoiceProfile,
     ttsSpeechRate: Float,
+    ttsPitch: Float,
     ttsVoiceName: String?,
     availableVoices: List<NovaTtsVoiceOption>,
+    isVoiceNetworkDependent: Boolean,
     exactAlarmGranted: Boolean,
-    statusBanner: String?,
+    overlayGranted: Boolean,
     onToggleMaster: (Boolean) -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleTts: (Boolean) -> Unit,
+    onSelectVoiceProfile: (NovaVoiceProfile) -> Unit,
     onSelectSpeechRate: (Float) -> Unit,
+    onSelectPitch: (Float) -> Unit,
     onSelectVoice: (String?) -> Unit,
     onTestVoice: () -> Unit,
     onOpenTtsSettings: () -> Unit,
+    onOpenOverlaySettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
     onOpenAssistantSettings: () -> Unit,
     onOpenAppInfoSettings: () -> Unit,
     onStartVoice: () -> Unit,
     onStopVoice: () -> Unit,
-    onResetVoiceError: () -> Unit,
+    onDismissVoiceOverlay: () -> Unit,
+    onDismissToast: (Long) -> Unit,
     onCreateManual: (String, Long) -> Unit,
     onUpdateReminder: (Long, String, Long) -> Unit,
     onToggleReminder: (Long, Boolean) -> Unit,
     onCompleteReminder: (Long) -> Unit,
     onDeleteReminder: (Long) -> Unit,
-    onClearCompleted: () -> Unit,
-    onDismissBanner: () -> Unit,
-    initialRoute: NovaRoute = NovaRoute.DASHBOARD
+    onClearCompleted: () -> Unit
 ) {
-    var currentRoute by remember(initialRoute) { mutableStateOf(initialRoute) }
+    val context = LocalContext.current
+    val haptics = remember(context) {
+        (context.applicationContext as? NovaApplication)?.haptics ?: NovaHapticsEngine(context)
+    }
+
+    // 0 = QUEUE, 1 = VOICE (Floating HUD trigger), 2 = CREATE, 3 = CONFIG
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val tabs = remember { listOf("QUEUE", "VOICE", "CREATE", "CONFIG") }
     val completedCount = remember(reminders) { reminders.count { it.isCompleted } }
 
     Scaffold(
@@ -107,45 +121,28 @@ fun NovaAppShell(
                 NovaStatusTag(
                     label = if (masterEnabled) "ARMED" else "OFF",
                     active = masterEnabled,
-                    modifier = Modifier.clickable { onToggleMaster(!masterEnabled) }
+                    modifier = Modifier.clickable {
+                        haptics.pulseButton()
+                        onToggleMaster(!masterEnabled)
+                    }
                 )
             }
         },
         bottomBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(NovaColors.TrueBlack)
-                    .navigationBarsPadding()
-                    .border(1.dp, NovaColors.BorderDim)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                NovaRoute.entries.forEach { route ->
-                    val selected = currentRoute == route
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .border(
-                                width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) NovaColors.SignalRed else NovaColors.BorderDim
-                            )
-                            .background(
-                                if (selected) NovaColors.DeepRed.copy(alpha = 0.35f)
-                                else NovaColors.Graphite
-                            )
-                            .clickable { currentRoute = route }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = route.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) NovaColors.White else NovaColors.Muted
-                        )
+            NovaMorphingTabBar(
+                labels = tabs,
+                selectedIndex = selectedTab,
+                onSelect = { index ->
+                    if (index == 1) {
+                        // VOICE triggers the floating translucent HUD above the current screen
+                        onStartVoice()
+                    } else {
+                        selectedTab = index
                     }
-                }
-            }
+                },
+                haptics = haptics,
+                modifier = Modifier.navigationBarsPadding()
+            )
         }
     ) { innerPadding ->
         Box(
@@ -154,63 +151,81 @@ fun NovaAppShell(
                 .padding(innerPadding)
                 .background(NovaColors.TrueBlack)
         ) {
-            when (currentRoute) {
-                NovaRoute.DASHBOARD -> NovaDashboardScreen(
+            when (selectedTab) {
+                0 -> NovaDashboardScreen(
                     reminders = reminders,
                     activeAlert = activeAlert,
                     speechState = speechState,
                     masterEnabled = masterEnabled,
-                    statusBanner = statusBanner,
                     onStartVoice = onStartVoice,
                     onStopVoice = onStopVoice,
-                    onDismissVoiceError = onResetVoiceError,
-                    onNavigateToCreate = { currentRoute = NovaRoute.CREATE },
+                    onDismissVoiceError = onDismissVoiceOverlay,
+                    onNavigateToCreate = { selectedTab = 2 },
                     onUpdateReminder = onUpdateReminder,
                     onToggleReminder = onToggleReminder,
                     onCompleteReminder = onCompleteReminder,
-                    onDeleteReminder = onDeleteReminder,
-                    onDismissBanner = onDismissBanner
+                    onDeleteReminder = onDeleteReminder
                 )
 
-                NovaRoute.VOICE -> NovaVoiceScreen(
-                    speechState = speechState,
-                    masterEnabled = masterEnabled,
-                    statusBanner = statusBanner,
-                    onStartVoice = onStartVoice,
-                    onStopVoice = onStopVoice,
-                    onResetError = onResetVoiceError,
-                    onFallbackManual = { currentRoute = NovaRoute.CREATE }
-                )
-
-                NovaRoute.CREATE -> NovaCreateScreen(
+                2 -> NovaCreateScreen(
                     onCreateReminder = { title, millis ->
                         onCreateManual(title, millis)
-                        currentRoute = NovaRoute.DASHBOARD
+                        selectedTab = 0
                     }
                 )
 
-                NovaRoute.SETTINGS -> NovaSettingsScreen(
+                3 -> NovaSettingsScreen(
                     masterEnabled = masterEnabled,
                     wakeWordEnabled = wakeWordEnabled,
                     ttsEnabled = ttsEnabled,
+                    ttsVoiceProfile = ttsVoiceProfile,
                     ttsSpeechRate = ttsSpeechRate,
+                    ttsPitch = ttsPitch,
                     ttsVoiceName = ttsVoiceName,
                     availableVoices = availableVoices,
+                    isVoiceNetworkDependent = isVoiceNetworkDependent,
                     exactAlarmGranted = exactAlarmGranted,
+                    overlayGranted = overlayGranted,
                     completedCount = completedCount,
                     onToggleMaster = onToggleMaster,
                     onToggleWakeWord = onToggleWakeWord,
                     onToggleTts = onToggleTts,
+                    onSelectVoiceProfile = onSelectVoiceProfile,
                     onSelectSpeechRate = onSelectSpeechRate,
+                    onSelectPitch = onSelectPitch,
                     onSelectVoice = onSelectVoice,
                     onTestVoice = onTestVoice,
                     onOpenTtsSettings = onOpenTtsSettings,
+                    onOpenOverlaySettings = onOpenOverlaySettings,
                     onOpenExactAlarmSettings = onOpenExactAlarmSettings,
                     onOpenAssistantSettings = onOpenAssistantSettings,
                     onOpenAppInfoSettings = onOpenAppInfoSettings,
                     onClearCompleted = onClearCompleted
                 )
             }
+
+            // Floating translucent Voice HUD over the visible screen (never replaces with black)
+            FloatingVoiceHud(
+                visible = isVoiceOverlayVisible,
+                speechState = speechState,
+                recognizedCommand = voiceConfirmedCommand,
+                clarificationPrompt = voiceClarification,
+                isConfirmed = isVoiceConfirmed,
+                onRetry = onStartVoice,
+                onDismiss = onDismissVoiceOverlay,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            )
+
+            // Layered toast notification stack
+            NovaToastStack(
+                toasts = toasts,
+                onDismiss = onDismissToast,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(14.dp)
+            )
         }
     }
 }

@@ -16,15 +16,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
@@ -32,13 +32,16 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.nosmith.nova.NovaApplication
+import com.nosmith.nova.haptics.NovaHapticsEngine
 import com.nosmith.nova.ui.theme.NovaColors
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Custom Hold-to-Complete component.
- * Disabled before scheduled time; once active, touch and hold fills the Signal Red bar.
- * Releasing early cancels the action.
+ * 10. Hold-to-Complete button with progressive Signal Red fill, synchronized progressive haptics,
+ * early-release cancellation, and impact shake when tapped while locked before scheduled time.
  */
 @Composable
 fun HoldToCompleteButton(
@@ -49,10 +52,15 @@ fun HoldToCompleteButton(
     disabledLabel: String = "LOCKED UNTIL DUE",
     holdDurationMillis: Int = 1100
 ) {
+    val context = LocalContext.current
+    val haptics = remember(context) {
+        (context.applicationContext as? NovaApplication)?.haptics ?: NovaHapticsEngine(context)
+    }
+
     val progress = remember { Animatable(0f) }
     var isHolding by remember { mutableStateOf(false) }
+    var lockedShakeTrigger by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
 
     LaunchedEffect(enabled) {
         if (!enabled) {
@@ -63,6 +71,7 @@ fun HoldToCompleteButton(
 
     Box(
         modifier = modifier
+            .novaImpactShake(lockedShakeTrigger)
             .height(50.dp)
             .border(
                 width = if (isHolding && enabled) 2.dp else 1.dp,
@@ -76,6 +85,7 @@ fun HoldToCompleteButton(
                 } else {
                     customActions = listOf(
                         CustomAccessibilityAction("Complete reminder") {
+                            haptics.pulseSuccess()
                             onCompleted()
                             true
                         }
@@ -83,11 +93,25 @@ fun HoldToCompleteButton(
                 }
             }
             .pointerInput(enabled, holdDurationMillis) {
-                if (!enabled) return@pointerInput
                 detectTapGestures(
+                    onTap = {
+                        if (!enabled) {
+                            lockedShakeTrigger++
+                            haptics.pulseError()
+                        }
+                    },
                     onPress = {
+                        if (!enabled) return@detectTapGestures
                         isHolding = true
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptics.pulseHoldProgress(0.05f)
+
+                        val hapticLoopJob = scope.launch {
+                            while (isActive && isHolding) {
+                                haptics.pulseHoldProgress(progress.value)
+                                delay(75L)
+                            }
+                        }
+
                         val animJob = scope.launch {
                             progress.snapTo(0f)
                             val result = progress.animateTo(
@@ -98,14 +122,18 @@ fun HoldToCompleteButton(
                                 )
                             )
                             if (result.endReason == androidx.compose.animation.core.AnimationEndReason.Finished) {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                hapticLoopJob.cancel()
+                                haptics.pulseSuccess()
                                 onCompleted()
                             }
                         }
+
                         tryAwaitRelease()
                         isHolding = false
+                        hapticLoopJob.cancel()
                         if (progress.value < 1f) {
                             animJob.cancel()
+                            haptics.cancel()
                             scope.launch {
                                 progress.animateTo(0f, animationSpec = tween(180))
                             }

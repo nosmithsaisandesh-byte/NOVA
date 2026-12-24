@@ -6,9 +6,13 @@ import androidx.lifecycle.viewModelScope
 import com.nosmith.nova.NovaApplication
 import com.nosmith.nova.domain.model.Reminder
 import com.nosmith.nova.domain.parser.VoiceCommandParser
+import com.nosmith.nova.domain.parser.VoiceParseOutcome
+import com.nosmith.nova.notification.NovaVoiceProfile
+import com.nosmith.nova.ui.components.NovaToastMessage
 import com.nosmith.nova.voice.NovaSpeechEngine
 import com.nosmith.nova.voice.SpeechState
 import com.nosmith.nova.voice.WakeWordService
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +29,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = app.repository
     private val preferences = app.preferences
     private val speechEngine = NovaSpeechEngine(application)
+    val haptics = app.haptics
 
     val reminders: StateFlow<List<Reminder>> = repository.observeAllReminders()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -35,12 +40,29 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     val masterEnabled: StateFlow<Boolean> = preferences.masterEnabled
     val wakeWordEnabled: StateFlow<Boolean> = preferences.wakeWordEnabled
     val ttsEnabled: StateFlow<Boolean> = preferences.ttsEnabled
+    val ttsVoiceProfile: StateFlow<NovaVoiceProfile> = preferences.ttsVoiceProfile
     val ttsSpeechRate: StateFlow<Float> = preferences.ttsSpeechRate
+    val ttsPitch: StateFlow<Float> = preferences.ttsPitch
     val ttsVoiceName: StateFlow<String?> = preferences.ttsVoiceName
     val speechState: StateFlow<SpeechState> = speechEngine.state
 
-    private val _statusBanner = MutableStateFlow<String?>(null)
-    val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
+    private val _isVoiceOverlayVisible = MutableStateFlow(false)
+    val isVoiceOverlayVisible: StateFlow<Boolean> = _isVoiceOverlayVisible.asStateFlow()
+
+    private val _voiceClarification = MutableStateFlow<String?>(null)
+    val voiceClarification: StateFlow<String?> = _voiceClarification.asStateFlow()
+
+    private val _voiceConfirmedCommand = MutableStateFlow<String?>(null)
+    val voiceConfirmedCommand: StateFlow<String?> = _voiceConfirmedCommand.asStateFlow()
+
+    private val _isVoiceConfirmed = MutableStateFlow(false)
+    val isVoiceConfirmed: StateFlow<Boolean> = _isVoiceConfirmed.asStateFlow()
+
+    private val _toasts = MutableStateFlow<List<NovaToastMessage>>(emptyList())
+    val toasts: StateFlow<List<NovaToastMessage>> = _toasts.asStateFlow()
+
+    private var lastTranscript = ""
+    private var lastTranscriptAt = 0L
 
     init {
         viewModelScope.launch {
@@ -53,39 +75,74 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startVoiceCapture() {
-        _statusBanner.value = null
+        haptics.pulseButton()
+        _voiceClarification.value = null
+        _voiceConfirmedCommand.value = null
+        _isVoiceConfirmed.value = false
+        _isVoiceOverlayVisible.value = true
         speechEngine.startListening()
     }
 
     fun stopVoiceCapture() {
+        haptics.pulseTick()
         speechEngine.stopListening()
     }
 
-    fun resetVoiceError() {
+    fun dismissVoiceOverlay() {
+        haptics.pulseTick()
+        _isVoiceOverlayVisible.value = false
+        _voiceClarification.value = null
+        _voiceConfirmedCommand.value = null
+        _isVoiceConfirmed.value = false
         speechEngine.reset()
     }
 
     private suspend fun handleVoiceTranscript(transcript: String) {
-        val now = ZonedDateTime.now(ZoneId.systemDefault())
-        val parsed = VoiceCommandParser.parse(transcript, now)
-        if (parsed != null) {
-            repository.createReminder(
-                title = parsed.taskTitle,
-                scheduledAtMillis = parsed.scheduledDateTime.toInstant().toEpochMilli(),
-                timezoneId = parsed.scheduledDateTime.zone.id
-            )
-            val timeLabel = parsed.scheduledDateTime.format(DateTimeFormatter.ofPattern("MMM dd HH:mm"))
-            _statusBanner.value = "ARMED: ${parsed.taskTitle} @ $timeLabel"
-        } else {
-            _statusBanner.value = "COULD NOT PARSE \"$transcript\" — USE MANUAL ENTRY BELOW."
+        val nowMs = System.currentTimeMillis()
+        if (transcript.equals(lastTranscript, ignoreCase = true) && nowMs - lastTranscriptAt < 3_000L) {
+            return
         }
-        speechEngine.reset()
+        lastTranscript = transcript
+        lastTranscriptAt = nowMs
+
+        val now = ZonedDateTime.now(ZoneId.systemDefault())
+        when (val outcome = VoiceCommandParser.parseOutcome(transcript, now)) {
+            VoiceParseOutcome.WakeOnly -> {
+                _voiceClarification.value = null
+                _voiceConfirmedCommand.value = null
+                speechEngine.startListening()
+            }
+
+            is VoiceParseOutcome.NeedsClarification -> {
+                haptics.pulseError()
+                _voiceClarification.value = outcome.reason
+                _isVoiceConfirmed.value = false
+            }
+
+            is VoiceParseOutcome.Parsed -> {
+                val parsed = outcome.command
+                repository.createReminder(
+                    title = parsed.taskTitle,
+                    scheduledAtMillis = parsed.scheduledDateTime.toInstant().toEpochMilli(),
+                    timezoneId = parsed.scheduledDateTime.zone.id
+                )
+                val timeLabel = parsed.scheduledDateTime.format(DateTimeFormatter.ofPattern("MMM dd HH:mm"))
+                _voiceConfirmedCommand.value = "${parsed.taskTitle} @ $timeLabel"
+                _voiceClarification.value = null
+                _isVoiceConfirmed.value = true
+                haptics.pulseSuccess()
+                pushToast("ARMED: ${parsed.taskTitle} @ $timeLabel")
+                delay(1400L)
+                dismissVoiceOverlay()
+            }
+        }
     }
 
     fun createManualReminder(title: String, scheduledAtMillis: Long) {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) {
-            _statusBanner.value = "TASK TITLE REQUIRED."
+            haptics.pulseError()
+            pushToast("TASK TITLE REQUIRED", isError = true)
             return
         }
         viewModelScope.launch {
@@ -94,7 +151,8 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                 scheduledAtMillis = scheduledAtMillis,
                 timezoneId = ZoneId.systemDefault().id
             )
-            _statusBanner.value = "ARMED: $trimmed"
+            haptics.pulseSuccess()
+            pushToast("ARMED: $trimmed")
         }
     }
 
@@ -108,32 +166,44 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                 scheduledAtMillis = scheduledAtMillis,
                 timezoneId = ZoneId.systemDefault().id
             )
-            _statusBanner.value = "UPDATED: $trimmed"
+            haptics.pulseSuccess()
+            pushToast("UPDATED: $trimmed")
         }
     }
 
     fun toggleReminderEnabled(id: Long, enabled: Boolean) {
         viewModelScope.launch {
             repository.setReminderEnabled(id, enabled)
+            pushToast(if (enabled) "REMINDER ARMED" else "REMINDER PAUSED")
         }
     }
 
     fun completeReminder(id: Long) {
         viewModelScope.launch {
-            repository.completeReminder(id)
-            _statusBanner.value = "TASK COMPLETED // ALERTS TERMINATED."
+            val ok = repository.completeReminder(id)
+            if (ok) {
+                haptics.pulseSuccess()
+                pushToast("TASK COMPLETED // ALERTS TERMINATED")
+            } else {
+                haptics.pulseError()
+                pushToast("CANNOT COMPLETE BEFORE SCHEDULED TIME", isError = true)
+            }
         }
     }
 
     fun deleteReminder(id: Long) {
         viewModelScope.launch {
             repository.deleteReminder(id)
+            haptics.pulseButton()
+            pushToast("REMINDER DELETED")
         }
     }
 
     fun clearCompleted() {
         viewModelScope.launch {
             repository.clearCompleted()
+            haptics.pulseButton()
+            pushToast("COMPLETED HISTORY PURGED")
         }
     }
 
@@ -160,24 +230,47 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         preferences.setTtsEnabled(enabled)
     }
 
+    fun setTtsVoiceProfile(profile: NovaVoiceProfile) {
+        haptics.pulseButton()
+        preferences.setTtsVoiceProfile(profile)
+    }
+
     fun setTtsSpeechRate(rate: Float) {
         preferences.setTtsSpeechRate(rate)
     }
 
+    fun setTtsPitch(pitch: Float) {
+        preferences.setTtsPitch(pitch)
+    }
+
     fun setTtsVoiceName(voiceName: String?) {
+        haptics.pulseTick()
         preferences.setTtsVoiceName(voiceName)
     }
 
-    fun getAvailableLocalVoices() = app.announcer.getAvailableLocalVoices()
+    fun getAvailableVoices() = app.announcer.getAvailableVoices()
+
+    fun isSelectedVoiceNetworkDependent() = app.announcer.isSelectedVoiceNetworkDependent()
 
     fun testVoice() {
+        haptics.pulseButton()
         app.announcer.testVoice()
     }
 
     fun canScheduleExactAlarms(): Boolean = app.scheduler.canScheduleExactAlarms()
 
-    fun dismissBanner() {
-        _statusBanner.value = null
+    fun pushToast(title: String, isError: Boolean = false) {
+        val id = System.currentTimeMillis() + (_toasts.value.size * 7L)
+        val item = NovaToastMessage(id = id, title = title, isError = isError)
+        _toasts.value = (_toasts.value + item).takeLast(3)
+        viewModelScope.launch {
+            delay(3200L)
+            dismissToast(id)
+        }
+    }
+
+    fun dismissToast(id: Long) {
+        _toasts.value = _toasts.value.filterNot { it.id == id }
     }
 
     override fun onCleared() {

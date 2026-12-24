@@ -81,6 +81,7 @@ class NovaAlertService : Service() {
 
             acquireWakeLock()
             try {
+                app.haptics.pulseRepeatAlarm(entity.repeatCount)
                 playShortAlarmChime()
                 delay(1800L)
                 stopRingtone()

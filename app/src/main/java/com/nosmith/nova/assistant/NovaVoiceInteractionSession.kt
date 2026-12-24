@@ -5,22 +5,16 @@ import android.os.Bundle
 import android.service.voice.VoiceInteractionSession
 import android.view.View
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -34,8 +28,9 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.nosmith.nova.NovaApplication
 import com.nosmith.nova.domain.parser.VoiceCommandParser
-import com.nosmith.nova.ui.hud.NovaAdaptiveHud
-import com.nosmith.nova.ui.theme.NovaColors
+import com.nosmith.nova.domain.parser.VoiceParseOutcome
+import com.nosmith.nova.ui.hud.AlertHud
+import com.nosmith.nova.ui.overlay.FloatingVoiceHud
 import com.nosmith.nova.ui.theme.NovaTheme
 import com.nosmith.nova.voice.NovaSpeechEngine
 import com.nosmith.nova.voice.SpeechState
@@ -43,14 +38,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 /**
- * Renders NOVA's Adaptive HUD directly inside the Android system assistant overlay.
- * Starts listening immediately on invocation, parses the reminder, and persists it locally.
+ * Renders NOVA's translucent FloatingVoiceHud directly inside the Android system assistant overlay.
+ * Preserves underlying screen visibility, distinguishes wake-only from commands, and persists locally.
  */
 class NovaVoiceInteractionSession(context: Context) :
     VoiceInteractionSession(context),
@@ -62,7 +58,11 @@ class NovaVoiceInteractionSession(context: Context) :
     private val sessionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private lateinit var speechEngine: NovaSpeechEngine
-    private var statusMessage by mutableStateOf<String?>(null)
+    private var recognizedCommand by mutableStateOf<String?>(null)
+    private var clarificationPrompt by mutableStateOf<String?>(null)
+    private var isConfirmed by mutableStateOf(false)
+    private var lastTranscript = ""
+    private var lastTranscriptAt = 0L
 
     override val lifecycle: Lifecycle
         get() = lifecycleRegistry
@@ -80,20 +80,44 @@ class NovaVoiceInteractionSession(context: Context) :
         sessionScope.launch {
             speechEngine.state.collect { state ->
                 if (state is SpeechState.Result) {
+                    val nowMs = System.currentTimeMillis()
+                    if (state.text.equals(lastTranscript, ignoreCase = true) && nowMs - lastTranscriptAt < 3_000L) {
+                        return@collect
+                    }
+                    lastTranscript = state.text
+                    lastTranscriptAt = nowMs
+
                     val now = ZonedDateTime.now(ZoneId.systemDefault())
-                    val parsed = VoiceCommandParser.parse(state.text, now)
-                    if (parsed != null) {
-                        app.repository.createReminder(
-                            title = parsed.taskTitle,
-                            scheduledAtMillis = parsed.scheduledDateTime.toInstant().toEpochMilli(),
-                            timezoneId = parsed.scheduledDateTime.zone.id
-                        )
-                        val timeText = parsed.scheduledDateTime.format(
-                            DateTimeFormatter.ofPattern("MMM dd, HH:mm")
-                        )
-                        statusMessage = "LOCKED: \"${parsed.taskTitle}\" @ $timeText"
-                    } else {
-                        statusMessage = "UNPARSED: \"${state.text}\" — OPEN NOVA FOR MANUAL ENTRY"
+                    when (val outcome = VoiceCommandParser.parseOutcome(state.text, now)) {
+                        VoiceParseOutcome.WakeOnly -> {
+                            clarificationPrompt = null
+                            recognizedCommand = null
+                            speechEngine.startListening()
+                        }
+
+                        is VoiceParseOutcome.NeedsClarification -> {
+                            app.haptics.pulseError()
+                            clarificationPrompt = outcome.reason
+                            isConfirmed = false
+                        }
+
+                        is VoiceParseOutcome.Parsed -> {
+                            val parsed = outcome.command
+                            app.repository.createReminder(
+                                title = parsed.taskTitle,
+                                scheduledAtMillis = parsed.scheduledDateTime.toInstant().toEpochMilli(),
+                                timezoneId = parsed.scheduledDateTime.zone.id
+                            )
+                            val timeText = parsed.scheduledDateTime.format(
+                                DateTimeFormatter.ofPattern("MMM dd, HH:mm")
+                            )
+                            recognizedCommand = "${parsed.taskTitle} @ $timeText"
+                            clarificationPrompt = null
+                            isConfirmed = true
+                            app.haptics.pulseSuccess()
+                            delay(1400L)
+                            finish()
+                        }
                     }
                 }
             }
@@ -110,63 +134,37 @@ class NovaVoiceInteractionSession(context: Context) :
                     val speechState by speechEngine.state.collectAsStateWithLifecycle()
                     val activeAlert by app.repository.observeActiveAlert()
                         .collectAsStateWithLifecycle(initialValue = null)
-                    val masterEnabled by app.preferences.masterEnabled
-                        .collectAsStateWithLifecycle()
 
-                    Column(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(NovaColors.VoidBlack)
-                            .border(1.dp, NovaColors.SignalRed)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .background(Color.Transparent)
+                            .padding(16.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "NOVA // SYSTEM ASSISTANT",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NovaColors.SignalRed
-                            )
-                            Spacer(modifier = Modifier.weight(1f))
-                            Box(
-                                modifier = Modifier
-                                    .border(1.dp, NovaColors.BorderDim)
-                                    .clickable { finish() }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = "CLOSE",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = NovaColors.Muted
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (activeAlert != null) {
+                                AlertHud(
+                                    reminder = activeAlert!!,
+                                    onComplete = {
+                                        sessionScope.launch {
+                                            app.repository.completeReminder(activeAlert!!.id)
+                                        }
+                                    }
                                 )
                             }
-                        }
-
-                        NovaAdaptiveHud(
-                            speechState = speechState,
-                            activeAlert = activeAlert,
-                            masterEnabled = masterEnabled,
-                            onStartListening = {
-                                statusMessage = null
-                                speechEngine.startListening()
-                            },
-                            onStopListening = { speechEngine.stopListening() },
-                            onDismissError = { speechEngine.reset() },
-                            onCompleteAlert = { id ->
-                                sessionScope.launch {
-                                    app.repository.completeReminder(id)
-                                }
-                            }
-                        )
-
-                        statusMessage?.let { msg ->
-                            Text(
-                                text = msg,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = NovaColors.White
+                            FloatingVoiceHud(
+                                visible = true,
+                                speechState = speechState,
+                                recognizedCommand = recognizedCommand,
+                                clarificationPrompt = clarificationPrompt,
+                                isConfirmed = isConfirmed,
+                                onRetry = {
+                                    clarificationPrompt = null
+                                    recognizedCommand = null
+                                    isConfirmed = false
+                                    speechEngine.startListening()
+                                },
+                                onDismiss = { finish() }
                             )
                         }
                     }
@@ -180,7 +178,9 @@ class NovaVoiceInteractionSession(context: Context) :
         super.onShow(args, showFlags)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-        statusMessage = null
+        recognizedCommand = null
+        clarificationPrompt = null
+        isConfirmed = false
         speechEngine.startListening()
     }
 
