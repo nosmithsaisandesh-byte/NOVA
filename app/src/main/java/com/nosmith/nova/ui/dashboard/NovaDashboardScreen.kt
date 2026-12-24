@@ -80,6 +80,7 @@ fun NovaDashboardScreen(
     onUpdateReminder: (Long, String, Long) -> Unit,
     onToggleReminder: (Long, Boolean) -> Unit,
     onCompleteReminder: (Long) -> Unit,
+    onTerminateReminder: (Long) -> Unit,
     onDeleteReminder: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -109,7 +110,8 @@ fun NovaDashboardScreen(
                         onStartListening = onStartVoice,
                         onStopListening = onStopVoice,
                         onDismissError = onDismissVoiceError,
-                        onCompleteAlert = onCompleteReminder
+                        onCompleteAlert = onCompleteReminder,
+                        onTerminateAlert = onTerminateReminder
                     )
                 }
             }
@@ -186,7 +188,8 @@ fun NovaDashboardScreen(
                             onOpenActionSheet = { actionSheetReminder = reminder },
                             onEdit = { editingReminder = reminder },
                             onDelete = { onDeleteReminder(reminder.id) },
-                            onComplete = { onCompleteReminder(reminder.id) }
+                            onComplete = { onCompleteReminder(reminder.id) },
+                            onTerminate = { onTerminateReminder(reminder.id) }
                         )
                     }
                 }
@@ -275,7 +278,8 @@ private fun ReminderCard(
     onOpenActionSheet: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onComplete: () -> Unit
+    onComplete: () -> Unit,
+    onTerminate: () -> Unit
 ) {
     var nowMillis by remember(reminder.id, reminder.scheduledAtMillis) {
         mutableLongStateOf(System.currentTimeMillis())
@@ -383,13 +387,23 @@ private fun ReminderCard(
                 visible = showLockedTip
             )
 
-            HoldToCompleteButton(
-                onCompleted = onComplete,
-                enabled = isDue,
-                label = "HOLD DONE",
-                disabledLabel = "LOCKED UNTIL $formattedTimeOnly",
-                modifier = Modifier.fillMaxWidth()
-            )
+            if (isDue) {
+                HoldToCompleteButton(
+                    onCompleted = onComplete,
+                    enabled = true,
+                    isTerminateMode = false,
+                    label = "HOLD TO COMPLETE",
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                HoldToCompleteButton(
+                    onCompleted = onTerminate,
+                    enabled = true,
+                    isTerminateMode = true,
+                    label = "HOLD TO TERMINATE",
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }

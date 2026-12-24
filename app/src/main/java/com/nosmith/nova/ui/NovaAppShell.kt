@@ -36,6 +36,7 @@ import com.nosmith.nova.ui.components.NovaToastMessage
 import com.nosmith.nova.ui.components.NovaToastStack
 import com.nosmith.nova.ui.dashboard.NovaDashboardScreen
 import com.nosmith.nova.ui.overlay.FloatingVoiceHud
+import com.nosmith.nova.ui.overlay.SideEntryAlertPopup
 import com.nosmith.nova.ui.screens.NovaCreateScreen
 import com.nosmith.nova.ui.screens.NovaSettingsScreen
 import com.nosmith.nova.ui.theme.NovaColors
@@ -87,10 +88,11 @@ fun NovaAppShell(
     onConfirmVoiceCommand: () -> Unit,
     onDismissVoiceOverlay: () -> Unit,
     onDismissToast: (Long) -> Unit,
-    onCreateManual: (String, Long) -> Unit,
+    onCreateManual: (String, Long) -> Boolean,
     onUpdateReminder: (Long, String, Long) -> Unit,
     onToggleReminder: (Long, Boolean) -> Unit,
     onCompleteReminder: (Long) -> Unit,
+    onTerminateReminder: (Long) -> Unit,
     onDeleteReminder: (Long) -> Unit,
     onClearCompleted: () -> Unit
 ) {
@@ -100,6 +102,7 @@ fun NovaAppShell(
     }
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    var sidePopupDismissedId by remember { mutableIntStateOf(-1) }
     val tabs = remember { listOf("QUEUE", "VOICE", "CREATE", "CONFIG") }
     val completedCount = remember(reminders) { reminders.count { it.isCompleted } }
 
@@ -172,13 +175,17 @@ fun NovaAppShell(
                     onUpdateReminder = onUpdateReminder,
                     onToggleReminder = onToggleReminder,
                     onCompleteReminder = onCompleteReminder,
+                    onTerminateReminder = onTerminateReminder,
                     onDeleteReminder = onDeleteReminder
                 )
 
                 2 -> NovaCreateScreen(
                     onCreateReminder = { title, millis ->
-                        onCreateManual(title, millis)
-                        selectedTab = 0
+                        val ok = onCreateManual(title, millis)
+                        if (ok) {
+                            selectedTab = 0
+                        }
+                        ok
                     }
                 )
 
@@ -239,6 +246,16 @@ fun NovaAppShell(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(14.dp)
+            )
+
+            SideEntryAlertPopup(
+                reminder = activeAlert,
+                visible = activeAlert != null && selectedTab != 0 && sidePopupDismissedId != activeAlert.id.toInt(),
+                onOpenAlert = { selectedTab = 0 },
+                onDismiss = { activeAlert?.let { sidePopupDismissedId = it.id.toInt() } },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 12.dp, end = 8.dp)
             )
         }
     }

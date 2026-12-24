@@ -72,6 +72,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
 
     private var lastTranscript = ""
     private var lastTranscriptAt = 0L
+    private var lastVoiceTapAt = 0L
 
     init {
         viewModelScope.launch {
@@ -84,6 +85,12 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startVoiceCapture() {
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastVoiceTapAt < 450L) return
+        lastVoiceTapAt = nowMs
+        if (_isVoiceOverlayVisible.value && speechState.value is SpeechState.Listening) {
+            return
+        }
         haptics.pulseVoiceActivate()
         soundEngine.play(NovaSoundEffect.MIC_ON)
         _voiceClarification.value = null
@@ -169,12 +176,18 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun createManualReminder(title: String, scheduledAtMillis: Long) {
+    fun createManualReminder(title: String, scheduledAtMillis: Long): Boolean {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) {
             haptics.pulseError()
             pushToast("TASK TITLE REQUIRED", isError = true)
-            return
+            return false
+        }
+        if (scheduledAtMillis <= System.currentTimeMillis()) {
+            haptics.pulseError()
+            soundEngine.play(NovaSoundEffect.INTERRUPTED)
+            pushToast("SELECT A FUTURE TIME", isError = true)
+            return false
         }
         viewModelScope.launch {
             repository.createReminder(
@@ -185,6 +198,16 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
             haptics.pulseSuccess()
             soundEngine.play(NovaSoundEffect.SUCCESS)
             pushToast("ARMED: $trimmed")
+        }
+        return true
+    }
+
+    fun terminateReminder(id: Long) {
+        viewModelScope.launch {
+            repository.terminateReminder(id)
+            haptics.pulseSuccess()
+            soundEngine.play(NovaSoundEffect.CANCEL)
+            pushToast("REMINDER TERMINATED // ALARMS CANCELLED")
         }
     }
 

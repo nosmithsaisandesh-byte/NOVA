@@ -79,4 +79,30 @@ class ReminderRepositoryTest {
         assertTrue(completed.isCompleted)
         assertEquals(RepeatState.COMPLETED, completed.repeatState)
     }
+
+    @Test
+    fun `terminateReminder cancels before scheduled time`() = runTest {
+        val now = 1_900_000_000_000L
+        val scheduled = now + 300_000L
+        val created = repository.createReminder(
+            title = "Carry food",
+            scheduledAtMillis = scheduled,
+            timezoneId = "Asia/Kolkata",
+            nowMillis = now
+        )
+        repository.terminateReminder(created.id)
+        val after = repository.getReminderById(created.id)
+        org.junit.Assert.assertNull(after)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `createReminder rejects past timestamp`() = runTest {
+        val now = 1_900_000_000_000L
+        repository.createReminder(
+            title = "Past task",
+            scheduledAtMillis = now - 5_000L,
+            timezoneId = "Asia/Kolkata",
+            nowMillis = now
+        )
+    }
 }

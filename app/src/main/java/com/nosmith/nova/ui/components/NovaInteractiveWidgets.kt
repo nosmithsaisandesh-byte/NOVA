@@ -78,12 +78,24 @@ fun NovaWheelPicker(
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)))
     val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
     val centerIndex by remember {
-        derivedStateOf { listState.firstVisibleItemIndex }
+        derivedStateOf {
+            val layoutInfo = listState.layoutInfo
+            val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
+            layoutInfo.visibleItemsInfo.minByOrNull { item ->
+                abs((item.offset + item.size / 2) - viewportCenter)
+            }?.index ?: listState.firstVisibleItemIndex
+        }
+    }
+
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex in items.indices && selectedIndex != centerIndex && !listState.isScrollInProgress) {
+            listState.scrollToItem(selectedIndex)
+        }
     }
 
     LaunchedEffect(centerIndex) {
         if (centerIndex in items.indices && centerIndex != selectedIndex) {
-            haptics?.pulseTick()
+            haptics?.pulseWheelTick()
             onSelected(centerIndex)
         }
     }

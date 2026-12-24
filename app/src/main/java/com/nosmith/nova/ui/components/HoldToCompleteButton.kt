@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nosmith.nova.NovaApplication
+import com.nosmith.nova.audio.NovaSoundEffect
 import com.nosmith.nova.haptics.NovaHapticsEngine
 import com.nosmith.nova.ui.theme.NovaColors
 import kotlinx.coroutines.delay
@@ -40,26 +41,31 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * 10. Hold-to-Complete button with progressive Signal Red fill, synchronized progressive haptics,
- * early-release cancellation, and impact shake when tapped while locked before scheduled time.
+ * Dual-mode Hold control supporting:
+ * - HOLD TO COMPLETE (at/after scheduled time)
+ * - HOLD TO TERMINATE (before scheduled time)
+ * Early release cancels progress, triggers a pronounced impact shake, strong warning haptic,
+ * and brief red interruption state without executing the action.
  */
 @Composable
 fun HoldToCompleteButton(
     onCompleted: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    label: String = "HOLD DONE",
+    isTerminateMode: Boolean = false,
+    label: String = "HOLD TO COMPLETE",
     disabledLabel: String = "LOCKED UNTIL DUE",
     holdDurationMillis: Int = 1100
 ) {
     val context = LocalContext.current
-    val haptics = remember(context) {
-        (context.applicationContext as? NovaApplication)?.haptics ?: NovaHapticsEngine(context)
-    }
+    val app = context.applicationContext as? NovaApplication
+    val haptics = remember(context) { app?.haptics ?: NovaHapticsEngine(context) }
+    val soundEngine = app?.soundEngine
 
     val progress = remember { Animatable(0f) }
     var isHolding by remember { mutableStateOf(false) }
-    var lockedShakeTrigger by remember { mutableIntStateOf(0) }
+    var interruptedFlash by remember { mutableStateOf(false) }
+    var shakeTrigger by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(enabled) {
@@ -69,22 +75,42 @@ fun HoldToCompleteButton(
         }
     }
 
+    LaunchedEffect(interruptedFlash) {
+        if (interruptedFlash) {
+            delay(380L)
+            interruptedFlash = false
+        }
+    }
+
+    val activeBorderColor = when {
+        interruptedFlash -> NovaColors.SignalRed
+        !enabled -> NovaColors.BorderDim
+        isHolding -> NovaColors.SignalRed
+        isTerminateMode -> NovaColors.DeepRed
+        else -> NovaColors.SignalRed
+    }
+
+    val fillColor = if (isTerminateMode) NovaColors.DeepRed else NovaColors.SignalRed
+
     Box(
         modifier = modifier
-            .novaImpactShake(lockedShakeTrigger)
+            .novaImpactShake(shakeTrigger)
             .height(50.dp)
             .border(
-                width = if (isHolding && enabled) 2.dp else 1.dp,
-                color = if (enabled) NovaColors.SignalRed else NovaColors.BorderDim
+                width = if ((isHolding && enabled) || interruptedFlash) 2.dp else 1.dp,
+                color = activeBorderColor
             )
-            .background(NovaColors.TrueBlack)
+            .background(
+                if (interruptedFlash) NovaColors.DeepRed.copy(alpha = 0.45f)
+                else NovaColors.TrueBlack
+            )
             .semantics {
                 role = Role.Button
                 if (!enabled) {
                     disabled()
                 } else {
                     customActions = listOf(
-                        CustomAccessibilityAction("Complete reminder") {
+                        CustomAccessibilityAction(label) {
                             haptics.pulseSuccess()
                             onCompleted()
                             true
@@ -92,17 +118,18 @@ fun HoldToCompleteButton(
                     )
                 }
             }
-            .pointerInput(enabled, holdDurationMillis) {
+            .pointerInput(enabled, holdDurationMillis, isTerminateMode) {
                 detectTapGestures(
                     onTap = {
                         if (!enabled) {
-                            lockedShakeTrigger++
+                            shakeTrigger++
                             haptics.pulseError()
                         }
                     },
                     onPress = {
                         if (!enabled) return@detectTapGestures
                         isHolding = true
+                        interruptedFlash = false
                         haptics.pulseHoldProgress(0.05f)
 
                         val hapticLoopJob = scope.launch {
@@ -132,10 +159,18 @@ fun HoldToCompleteButton(
                         isHolding = false
                         hapticLoopJob.cancel()
                         if (progress.value < 1f) {
+                            val hadProgress = progress.value > 0.04f
                             animJob.cancel()
-                            haptics.cancel()
+                            if (hadProgress) {
+                                shakeTrigger++
+                                interruptedFlash = true
+                                haptics.pulseInterruptedHold()
+                                soundEngine?.play(NovaSoundEffect.INTERRUPTED)
+                            } else {
+                                haptics.cancel()
+                            }
                             scope.launch {
-                                progress.animateTo(0f, animationSpec = tween(180))
+                                progress.animateTo(0f, animationSpec = tween(160))
                             }
                         }
                     }
@@ -149,21 +184,23 @@ fun HoldToCompleteButton(
                     .fillMaxHeight()
                     .fillMaxWidth(progress.value.coerceIn(0f, 1f))
                     .align(Alignment.CenterStart)
-                    .background(NovaColors.SignalRed)
+                    .background(fillColor)
             )
         }
 
         val percent = (progress.value * 100).toInt()
         Text(
             text = when {
+                interruptedFlash -> "> HOLD INTERRUPTED"
                 !enabled -> "> $disabledLabel"
                 isHolding -> "> $label // $percent%"
                 else -> "> $label"
             },
             style = MaterialTheme.typography.labelLarge,
             color = when {
+                interruptedFlash -> NovaColors.SignalRed
                 !enabled -> NovaColors.Muted
-                progress.value > 0.55f -> NovaColors.TrueBlack
+                progress.value > 0.55f && !isTerminateMode -> NovaColors.TrueBlack
                 else -> NovaColors.White
             },
             modifier = Modifier.padding(horizontal = 16.dp)

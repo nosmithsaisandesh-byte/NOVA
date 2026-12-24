@@ -17,7 +17,9 @@ data class ScheduledAlarmPlan(
 
 /**
  * Pure, deterministic scheduling math for NOVA's reminder lifecycle:
- * T-15s Pre-alert -> T-0 Main alert -> T+2m Repeat loop until DONE.
+ * preAlertAt = scheduledAt - 15_000
+ * mainAlertAt = scheduledAt
+ * repeatAt = anchor + 120_000 (every 2 minutes until DONE or TERMINATE)
  */
 object ReminderScheduleCalculator {
     const val PRE_ALERT_OFFSET_MILLIS: Long = 15_000L
@@ -41,7 +43,7 @@ object ReminderScheduleCalculator {
             )
             else -> ScheduledAlarmPlan(
                 phase = AlarmPhase.MAIN_ALERT,
-                triggerAtMillis = nowMillis + 500L,
+                triggerAtMillis = scheduledAtMillis,
                 nextRepeatState = RepeatState.IDLE
             )
         }
@@ -51,7 +53,8 @@ object ReminderScheduleCalculator {
         scheduledAtMillis: Long,
         nowMillis: Long
     ): ScheduledAlarmPlan {
-        val triggerAt = maxOf(scheduledAtMillis, nowMillis + 250L)
+        // Never fire main alert early; if slightly past due, fire immediately.
+        val triggerAt = maxOf(scheduledAtMillis, nowMillis + 100L)
         return ScheduledAlarmPlan(
             phase = AlarmPhase.MAIN_ALERT,
             triggerAtMillis = triggerAt,
@@ -86,25 +89,29 @@ object ReminderScheduleCalculator {
         val preAlertAt = scheduledAt - PRE_ALERT_OFFSET_MILLIS
 
         return when (reminder.repeatState) {
-            RepeatState.IDLE -> computeInitialPlan(scheduledAt, nowMillis)
+            RepeatState.IDLE -> {
+                if (nowMillis >= scheduledAt) {
+                    ScheduledAlarmPlan(
+                        phase = AlarmPhase.MAIN_ALERT,
+                        triggerAtMillis = nowMillis + 1_000L,
+                        nextRepeatState = RepeatState.IDLE
+                    )
+                } else {
+                    computeInitialPlan(scheduledAt, nowMillis)
+                }
+            }
             RepeatState.PRE_ALERT -> computePlanAfterPreAlert(scheduledAt, nowMillis)
             RepeatState.ALERTING, RepeatState.REPEATING -> {
-                val anchor = reminder.nextAlertAtMillis ?: scheduledAt
                 if (nowMillis < scheduledAt) {
                     computeInitialPlan(scheduledAt, nowMillis)
                 } else {
-                    computeNextRepeatPlan(anchor - REPEAT_INTERVAL_MILLIS, nowMillis)
+                    val lastFiredOrScheduled = (reminder.nextAlertAtMillis ?: (scheduledAt + REPEAT_INTERVAL_MILLIS)) - REPEAT_INTERVAL_MILLIS
+                    computeNextRepeatPlan(maxOf(scheduledAt, lastFiredOrScheduled), nowMillis)
                 }
             }
-            RepeatState.PAUSED -> null
-            RepeatState.COMPLETED -> null
+            RepeatState.PAUSED, RepeatState.COMPLETED -> null
         }.let { plan ->
-            // If the device was powered off past the scheduled time while still IDLE/PRE_ALERT,
-            // fire MAIN_ALERT immediately on recovery so the user is not silently skipped.
-            if ((reminder.repeatState == RepeatState.IDLE || reminder.repeatState == RepeatState.PRE_ALERT) &&
-                nowMillis >= scheduledAt &&
-                preAlertAt < nowMillis
-            ) {
+            if (reminder.repeatState == RepeatState.PRE_ALERT && nowMillis >= scheduledAt && preAlertAt < nowMillis) {
                 ScheduledAlarmPlan(
                     phase = AlarmPhase.MAIN_ALERT,
                     triggerAtMillis = nowMillis + 1_000L,

@@ -74,6 +74,7 @@ fun NovaAdaptiveHud(
     onStopListening: () -> Unit,
     onDismissError: () -> Unit,
     onCompleteAlert: (Long) -> Unit,
+    onTerminateAlert: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val visualState = when {
@@ -107,7 +108,8 @@ fun NovaAdaptiveHud(
                 if (reminder != null) {
                     AlertHud(
                         reminder = reminder,
-                        onComplete = { onCompleteAlert(reminder.id) }
+                        onComplete = { onCompleteAlert(reminder.id) },
+                        onTerminate = { onTerminateAlert(reminder.id) }
                     )
                 }
             }
@@ -265,6 +267,7 @@ private fun ListeningHud(
 fun AlertHud(
     reminder: Reminder,
     onComplete: () -> Unit,
+    onTerminate: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var nowMillis by remember(reminder.id) { mutableLongStateOf(System.currentTimeMillis()) }
@@ -371,10 +374,21 @@ fun AlertHud(
             HoldToCompleteButton(
                 onCompleted = onComplete,
                 enabled = isDue,
-                label = "HOLD DONE TO TERMINATE",
-                disabledLabel = "LOCKED // T-${deltaSeconds}S",
+                isTerminateMode = false,
+                label = "HOLD TO COMPLETE",
+                disabledLabel = "DONE LOCKED // T-${deltaSeconds}S",
                 modifier = Modifier.fillMaxWidth()
             )
+
+            if (!isDue) {
+                HoldToCompleteButton(
+                    onCompleted = onTerminate,
+                    enabled = true,
+                    isTerminateMode = true,
+                    label = "HOLD TO TERMINATE",
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }

@@ -5,9 +5,13 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import com.nosmith.nova.domain.scheduler.AlarmPhase
 import com.nosmith.nova.domain.scheduler.ScheduledAlarmPlan
 import com.nosmith.nova.ui.alert.ReminderAlertActivity
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * Schedules and cancels exact AlarmManager triggers for NOVA reminders.
@@ -45,6 +49,15 @@ class ReminderScheduler(private val context: Context) {
             requestCodeFor(reminderId, plan.phase),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val formattedTrigger = Instant.ofEpochMilli(plan.triggerAtMillis)
+            .atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+        Log.i(
+            "NovaScheduler",
+            "Scheduling id=$reminderId gen=$scheduleGeneration phase=${plan.phase} " +
+                "triggerAtMillis=${plan.triggerAtMillis} local=$formattedTrigger tz=${ZoneId.systemDefault().id}"
         )
 
         if (canScheduleExactAlarms()) {

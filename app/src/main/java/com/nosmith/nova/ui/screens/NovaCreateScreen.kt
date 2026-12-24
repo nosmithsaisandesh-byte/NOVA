@@ -56,7 +56,7 @@ private data class QuickOffsetOption(
  */
 @Composable
 fun NovaCreateScreen(
-    onCreateReminder: (String, Long) -> Unit,
+    onCreateReminder: (String, Long) -> Boolean,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -66,8 +66,14 @@ fun NovaCreateScreen(
     val scope = rememberCoroutineScope()
 
     var taskTitle by remember { mutableStateOf("") }
-    val initial = remember { ZonedDateTime.now(ZoneId.systemDefault()).plusMinutes(15).withSecond(0) }
+    val initial = remember {
+        ZonedDateTime.now(ZoneId.systemDefault())
+            .plusMinutes(15)
+            .withSecond(0)
+            .withNano(0)
+    }
     var selectedDateTime by remember { mutableStateOf(initial) }
+    var use24HourFormat by remember { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
     var isConfirmed by remember { mutableStateOf(false) }
 
@@ -208,34 +214,60 @@ fun NovaCreateScreen(
                     }
 
                     val dateText = selectedDateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
-                    val timeText = selectedDateTime.format(DateTimeFormatter.ofPattern("HH:mm"))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, NovaColors.BorderDim)
-                            .background(NovaColors.TrueBlack)
-                            .clickable {
-                                haptics.pulseButton()
-                                DatePickerDialog(
-                                    context,
-                                    { _, y, m, d ->
-                                        selectedDateTime = selectedDateTime
-                                            .withYear(y)
-                                            .withMonth(m + 1)
-                                            .withDayOfMonth(d)
-                                    },
-                                    selectedDateTime.year,
-                                    selectedDateTime.monthValue - 1,
-                                    selectedDateTime.dayOfMonth
-                                ).show()
-                            }
-                            .padding(12.dp)
+                    val timeText = selectedDateTime.format(
+                        DateTimeFormatter.ofPattern(if (use24HourFormat) "HH:mm" else "hh:mm a")
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "DATE // $dateText  •  TIME // $timeText",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NovaColors.White
-                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .border(1.dp, NovaColors.BorderDim)
+                                .background(NovaColors.TrueBlack)
+                                .clickable {
+                                    haptics.pulseButton()
+                                    DatePickerDialog(
+                                        context,
+                                        { _, y, m, d ->
+                                            selectedDateTime = selectedDateTime
+                                                .withYear(y)
+                                                .withMonth(m + 1)
+                                                .withDayOfMonth(d)
+                                                .withSecond(0)
+                                                .withNano(0)
+                                        },
+                                        selectedDateTime.year,
+                                        selectedDateTime.monthValue - 1,
+                                        selectedDateTime.dayOfMonth
+                                    ).show()
+                                }
+                                .padding(12.dp)
+                        ) {
+                            Text(
+                                text = "DATE // $dateText  •  $timeText",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NovaColors.White
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .border(1.dp, NovaColors.SignalRed)
+                                .background(NovaColors.TrueBlack)
+                                .clickable {
+                                    haptics.pulseTick()
+                                    use24HourFormat = !use24HourFormat
+                                }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (use24HourFormat) "24H" else "12H",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NovaColors.SignalRed
+                            )
+                        }
                     }
 
                     val preAlertTime = selectedDateTime.minusSeconds(15)
@@ -271,17 +303,21 @@ fun NovaCreateScreen(
                                 if (taskTitle.isNotBlank()) NovaColors.SignalRed else NovaColors.DeepRed
                             )
                             .clickable(enabled = taskTitle.isNotBlank() && !isSubmitting) {
+                                val scheduledMillis = selectedDateTime
+                                    .withSecond(0)
+                                    .withNano(0)
+                                    .toInstant()
+                                    .toEpochMilli()
                                 isSubmitting = true
                                 haptics.pulseButton()
                                 scope.launch {
-                                    delay(260L)
-                                    isConfirmed = true
-                                    delay(360L)
-                                    onCreateReminder(
-                                        taskTitle.trim(),
-                                        selectedDateTime.toInstant().toEpochMilli()
-                                    )
-                                    taskTitle = ""
+                                    val accepted = onCreateReminder(taskTitle.trim(), scheduledMillis)
+                                    if (accepted) {
+                                        delay(220L)
+                                        isConfirmed = true
+                                        delay(320L)
+                                        taskTitle = ""
+                                    }
                                     isSubmitting = false
                                     isConfirmed = false
                                 }

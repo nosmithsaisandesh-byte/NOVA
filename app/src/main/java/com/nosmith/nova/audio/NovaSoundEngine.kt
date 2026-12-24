@@ -22,7 +22,9 @@ enum class NovaSoundEffect {
     SUCCESS,
     WARNING,
     MAIN_ALARM,
-    REPEAT_ALARM
+    REPEAT_ALARM,
+    INTERRUPTED,
+    CANCEL
 }
 
 /**
@@ -49,6 +51,8 @@ class NovaSoundEngine(
                 buffers[NovaSoundEffect.WARNING] = synthesizeDoubleBeep(880.0, 85, 65, 0.55)
                 buffers[NovaSoundEffect.MAIN_ALARM] = synthesizeAlarmPattern(440.0, 660.0, 580, 0.72)
                 buffers[NovaSoundEffect.REPEAT_ALARM] = synthesizeRepeatPattern(520.0, 780.0, 680, 0.78)
+                buffers[NovaSoundEffect.INTERRUPTED] = synthesizeSweep(320.0, 170.0, 140, 0.42)
+                buffers[NovaSoundEffect.CANCEL] = synthesizeTwoStage(620.0, 410.0, 80, 100, 0.36)
             }
         }
     }
@@ -69,6 +73,8 @@ class NovaSoundEngine(
                 NovaSoundEffect.WARNING -> synthesizeDoubleBeep(880.0, 85, 65, 0.55)
                 NovaSoundEffect.MAIN_ALARM -> synthesizeAlarmPattern(440.0, 660.0, 580, 0.72)
                 NovaSoundEffect.REPEAT_ALARM -> synthesizeRepeatPattern(520.0, 780.0, 680, 0.78)
+                NovaSoundEffect.INTERRUPTED -> synthesizeSweep(320.0, 170.0, 140, 0.42)
+                NovaSoundEffect.CANCEL -> synthesizeTwoStage(620.0, 410.0, 80, 100, 0.36)
             }.also { buffers[effect] = it }
 
             playBufferBlocking(pcm, isAlarmStream)

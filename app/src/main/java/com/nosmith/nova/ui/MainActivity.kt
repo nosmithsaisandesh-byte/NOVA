@@ -125,6 +125,7 @@ class MainActivity : ComponentActivity() {
                         onUpdateReminder = viewModel::updateReminder,
                         onToggleReminder = viewModel::toggleReminderEnabled,
                         onCompleteReminder = viewModel::completeReminder,
+                        onTerminateReminder = viewModel::terminateReminder,
                         onDeleteReminder = viewModel::deleteReminder,
                         onClearCompleted = viewModel::clearCompleted
                     )

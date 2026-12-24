@@ -47,6 +47,7 @@ class ReminderRepository(
     ): Reminder {
         val cleanTitle = title.trim()
         require(cleanTitle.isNotEmpty()) { "Reminder title cannot be blank." }
+        require(scheduledAtMillis > nowMillis) { "Scheduled time must be in the future." }
 
         val plan = ReminderScheduleCalculator.computeInitialPlan(scheduledAtMillis, nowMillis)
         val initialEntity = ReminderEntity(
@@ -169,7 +170,11 @@ class ReminderRepository(
         return true
     }
 
-    suspend fun deleteReminder(id: Long) {
+    /**
+     * Cancels/terminates a reminder before its scheduled time (or while active),
+     * clearing all pending pre-alert, main, and repeat alarms + notifications.
+     */
+    suspend fun terminateReminder(id: Long) {
         scheduler.cancelAllForReminder(id)
         notifications.cancelReminderNotification(id)
         announcer.stop()
@@ -177,6 +182,10 @@ class ReminderRepository(
         haptics.cancel()
         NovaAlertService.stop(appContext)
         dao.deleteById(id)
+    }
+
+    suspend fun deleteReminder(id: Long) {
+        terminateReminder(id)
     }
 
     suspend fun clearCompleted() {

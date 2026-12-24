@@ -123,6 +123,17 @@ class NovaHapticsEngine(
     }
 
     /**
+     * Strong warning haptic triggered when HOLD DONE or HOLD TERMINATE is released early.
+     */
+    fun pulseInterruptedHold() {
+        if (!canVibrateUi()) return
+        val vib = vibrator ?: return
+        val timings = longArrayOf(0L, 45L, 40L, 65L)
+        val amplitudes = intArrayOf(0, 230, 0, 255)
+        vib.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
+    }
+
+    /**
      * Progressive haptic pulse while holding DONE.
      * Intensity & pulse duration escalate smoothly as progress approaches 1.0.
      */

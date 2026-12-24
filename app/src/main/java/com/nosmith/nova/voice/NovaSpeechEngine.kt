@@ -34,12 +34,16 @@ class NovaSpeechEngine(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
     private var usingOnDevice: Boolean = false
+    @Volatile
+    private var isSessionActive: Boolean = false
 
     private val _state = MutableStateFlow<SpeechState>(SpeechState.Idle)
     val state: StateFlow<SpeechState> = _state.asStateFlow()
 
     fun startListening() {
         mainHandler.post {
+            if (isSessionActive) return@post
+            isSessionActive = true
             stopInternal()
             val onDeviceAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
@@ -80,10 +84,12 @@ class NovaSpeechEngine(private val context: Context) {
                 override fun onEndOfSpeech() {}
 
                 override fun onError(error: Int) {
+                    isSessionActive = false
                     _state.value = SpeechState.Error(error, mapErrorMessage(error))
                 }
 
                 override fun onResults(results: Bundle?) {
+                    isSessionActive = false
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val best = matches?.firstOrNull()?.trim().orEmpty()
                     if (best.isNotEmpty()) {
@@ -131,12 +137,14 @@ class NovaSpeechEngine(private val context: Context) {
 
     fun stopListening() {
         mainHandler.post {
+            isSessionActive = false
             recognizer?.stopListening()
         }
     }
 
     fun reset() {
         mainHandler.post {
+            isSessionActive = false
             stopInternal()
             _state.value = SpeechState.Idle
         }
@@ -144,6 +152,7 @@ class NovaSpeechEngine(private val context: Context) {
 
     fun destroy() {
         mainHandler.post {
+            isSessionActive = false
             stopInternal()
         }
     }
