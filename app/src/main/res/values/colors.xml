@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="void_black">#050505</color>
+    <color name="signal_red">#FF263D</color>
+    <color name="deep_red">#850D20</color>
+    <color name="graphite">#171717</color>
+    <color name="nova_white">#F2F2F2</color>
+    <color name="nova_muted">#777777</color>
+</resources>

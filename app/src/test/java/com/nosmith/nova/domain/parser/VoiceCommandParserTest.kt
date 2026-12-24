@@ -1,0 +1,87 @@
+package com.nosmith.nova.domain.parser
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+class VoiceCommandParserTest {
+
+    private val istZone = ZoneId.of("Asia/Kolkata")
+    private val fixedNow = ZonedDateTime.of(2026, 12, 24, 14, 0, 0, 0, istZone)
+
+    @Test
+    fun `parses explicit 7 PM command`() {
+        val parsed = VoiceCommandParser.parse(
+            "Nova, remind me to carry my maths book at 7 PM.",
+            fixedNow
+        )
+        assertNotNull(parsed)
+        assertEquals("Carry my maths book", parsed!!.taskTitle)
+        assertEquals(19, parsed.scheduledDateTime.hour)
+        assertEquals(0, parsed.scheduledDateTime.minute)
+        assertEquals(24, parsed.scheduledDateTime.dayOfMonth)
+        assertEquals(istZone, parsed.scheduledDateTime.zone)
+        assertFalse(parsed.isRelativeDuration)
+        assertFalse(parsed.isTimeAmbiguous)
+    }
+
+    @Test
+    fun `parses relative duration in 30 minutes`() {
+        val parsed = VoiceCommandParser.parse(
+            "Nova, remind me about homework in 30 minutes.",
+            fixedNow
+        )
+        assertNotNull(parsed)
+        assertEquals("Homework", parsed!!.taskTitle)
+        assertEquals(fixedNow.plusMinutes(30), parsed.scheduledDateTime)
+        assertTrue(parsed.isRelativeDuration)
+        assertFalse(parsed.isTimeAmbiguous)
+    }
+
+    @Test
+    fun `parses tomorrow without explicit time`() {
+        val parsed = VoiceCommandParser.parse(
+            "Nova, remind me tomorrow to submit my assignment.",
+            fixedNow
+        )
+        assertNotNull(parsed)
+        assertEquals("Submit my assignment", parsed!!.taskTitle)
+        assertEquals(25, parsed.scheduledDateTime.dayOfMonth)
+        assertEquals(9, parsed.scheduledDateTime.hour)
+        assertTrue(parsed.isTimeAmbiguous)
+    }
+
+    @Test
+    fun `rolls past explicit time to next day`() {
+        val parsed = VoiceCommandParser.parse(
+            "Nova, remind me to take meds at 8 AM.",
+            fixedNow
+        )
+        assertNotNull(parsed)
+        assertEquals(25, parsed!!.scheduledDateTime.dayOfMonth)
+        assertEquals(8, parsed.scheduledDateTime.hour)
+    }
+
+    @Test
+    fun `handles ambiguous 12h time without am or pm`() {
+        val parsed = VoiceCommandParser.parse(
+            "Nova, remind me to check server at 7",
+            fixedNow
+        )
+        assertNotNull(parsed)
+        assertEquals("Check server", parsed!!.taskTitle)
+        assertEquals(19, parsed.scheduledDateTime.hour)
+        assertTrue(parsed.isTimeAmbiguous)
+    }
+
+    @Test
+    fun `returns null for empty or unschedulable chatter`() {
+        assertNull(VoiceCommandParser.parse("", fixedNow))
+        assertNull(VoiceCommandParser.parse("Nova, hello there", fixedNow))
+    }
+}

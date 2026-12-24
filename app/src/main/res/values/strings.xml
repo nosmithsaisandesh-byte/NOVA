@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NOVA</string>
+    <string name="assistant_label">NOVA // NOSMITH.EXE</string>
+    <string name="channel_pre_alert_name">NOVA Pre-Alerts</string>
+    <string name="channel_pre_alert_desc">15-second pre-deadline warning alerts</string>
+    <string name="channel_main_alert_name">NOVA Critical Alerts</string>
+    <string name="channel_main_alert_desc">Persistent reminder alerts that repeat every 2 minutes until completed</string>
+    <string name="channel_standby_name">NOVA Wake-Word Standby</string>
+    <string name="channel_standby_desc">Active only when user enables on-device NOVA wake-word listening</string>
+</resources>

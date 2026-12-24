@@ -1,0 +1,36 @@
+# Gradle & Build
+.gradle/
+build/
+*/build/
+*/*/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Local configuration & SDK paths
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# Signing & Secrets
+*.jks
+*.keystore
+*.p12
+*.pem
+key.properties
+secrets.properties
+
+# Android Studio / Kotlin
+captures/
+.navigation/
+output.json
+.cxx/
+.externalNativeBuild/
+
+# Companion (Linux / Rust / Python)
+companion/**/target/
+companion/**/__pycache__/
+companion/**/.venv/
+*.log
