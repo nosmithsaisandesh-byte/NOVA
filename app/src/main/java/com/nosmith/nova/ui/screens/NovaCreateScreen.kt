@@ -57,6 +57,7 @@ private data class QuickOffsetOption(
 @Composable
 fun NovaCreateScreen(
     onCreateReminder: (String, Long) -> Boolean,
+    onCancel: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -295,43 +296,66 @@ fun NovaCreateScreen(
 
                     Spacer(modifier = Modifier.height(2.dp))
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .background(
-                                if (taskTitle.isNotBlank()) NovaColors.SignalRed else NovaColors.DeepRed
-                            )
-                            .clickable(enabled = taskTitle.isNotBlank() && !isSubmitting) {
-                                val scheduledMillis = selectedDateTime
-                                    .withSecond(0)
-                                    .withNano(0)
-                                    .toInstant()
-                                    .toEpochMilli()
-                                isSubmitting = true
-                                haptics.pulseButton()
-                                scope.launch {
-                                    val accepted = onCreateReminder(taskTitle.trim(), scheduledMillis)
-                                    if (accepted) {
-                                        delay(220L)
-                                        isConfirmed = true
-                                        delay(320L)
-                                        taskTitle = ""
-                                    }
-                                    isSubmitting = false
-                                    isConfirmed = false
-                                }
-                            },
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (isSubmitting) {
-                            NovaSpinnerToCheck(isComplete = isConfirmed)
-                        } else {
+                        Box(
+                            modifier = Modifier
+                                .weight(0.8f)
+                                .height(50.dp)
+                                .border(1.dp, NovaColors.BorderDim)
+                                .background(NovaColors.TrueBlack)
+                                .clickable {
+                                    haptics.pulseButton()
+                                    onCancel()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
-                                text = "> ARM REMINDER",
+                                text = "CANCEL",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = NovaColors.TrueBlack
+                                color = NovaColors.Muted
                             )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1.6f)
+                                .height(50.dp)
+                                .background(
+                                    if (taskTitle.isNotBlank()) NovaColors.SignalRed else NovaColors.DeepRed
+                                )
+                                .clickable(enabled = taskTitle.isNotBlank() && !isSubmitting) {
+                                    val scheduledMillis = selectedDateTime
+                                        .withSecond(0)
+                                        .withNano(0)
+                                        .toInstant()
+                                        .toEpochMilli()
+                                    isSubmitting = true
+                                    haptics.pulseButton()
+                                    scope.launch {
+                                        val accepted = onCreateReminder(taskTitle.trim(), scheduledMillis)
+                                        if (accepted) {
+                                            delay(220L)
+                                            isConfirmed = true
+                                            delay(320L)
+                                            taskTitle = ""
+                                        }
+                                        isSubmitting = false
+                                        isConfirmed = false
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSubmitting) {
+                                NovaSpinnerToCheck(isComplete = isConfirmed)
+                            } else {
+                                Text(
+                                    text = "> ARM REMINDER",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = NovaColors.TrueBlack
+                                )
+                            }
                         }
                     }
                 }

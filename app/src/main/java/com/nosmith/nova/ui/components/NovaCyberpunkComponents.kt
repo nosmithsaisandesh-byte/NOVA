@@ -63,9 +63,9 @@ fun Modifier.novaImpactShake(triggerKey: Int): Modifier = composed {
 
     LaunchedEffect(triggerKey) {
         if (triggerKey > 0 && !reducedMotion) {
-            val sequence = listOf(-16f, 14f, -10f, 8f, -4f, 0f)
+            val sequence = listOf(-22f, 20f, -16f, 12f, -7f, 4f, 0f)
             for (target in sequence) {
-                offsetX.animateTo(target, animationSpec = NovaMotion.fastTween(38))
+                offsetX.animateTo(target, animationSpec = NovaMotion.fastTween(36))
             }
         }
     }

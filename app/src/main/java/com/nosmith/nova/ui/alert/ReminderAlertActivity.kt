@@ -76,6 +76,12 @@ class ReminderAlertActivity : ComponentActivity() {
                                         app.repository.completeReminder(id)
                                         finish()
                                     }
+                                },
+                                onTerminateAlert = { id ->
+                                    lifecycleScope.launch {
+                                        app.repository.terminateReminder(id)
+                                        finish()
+                                    }
                                 }
                             )
                         } else {

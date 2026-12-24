@@ -373,22 +373,19 @@ fun AlertHud(
 
             HoldToCompleteButton(
                 onCompleted = onComplete,
-                enabled = isDue,
+                enabled = true,
                 isTerminateMode = false,
                 label = "HOLD TO COMPLETE",
-                disabledLabel = "DONE LOCKED // T-${deltaSeconds}S",
                 modifier = Modifier.fillMaxWidth()
             )
 
-            if (!isDue) {
-                HoldToCompleteButton(
-                    onCompleted = onTerminate,
-                    enabled = true,
-                    isTerminateMode = true,
-                    label = "HOLD TO TERMINATE",
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            HoldToCompleteButton(
+                onCompleted = onTerminate,
+                enabled = true,
+                isTerminateMode = true,
+                label = "HOLD TO TERMINATE",
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

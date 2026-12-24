@@ -122,10 +122,18 @@ fun NovaWheelPicker(
         ) {
             items(items.size) { index ->
                 val isSelected = index == centerIndex
+                val dist = (index - centerIndex).coerceIn(-2, 2)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(36.dp)
+                        .graphicsLayer {
+                            rotationX = dist * -24f
+                            val scale = if (isSelected) 1.06f else (1f - abs(dist) * 0.12f)
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = if (isSelected) 1f else (0.55f - abs(dist) * 0.15f).coerceAtLeast(0.2f)
+                        }
                         .clickable { onSelected(index) },
                     contentAlignment = Alignment.Center
                 ) {
@@ -348,61 +356,89 @@ fun NovaSpinnerToCheck(
 }
 
 /**
- * 12. Bending and morphing cyberpunk bottom tab bar.
+ * 12. Bending and morphing cyberpunk bottom HUD bar with dedicated debounced MIC trigger.
  */
 @Composable
 fun NovaMorphingTabBar(
     labels: List<String>,
     selectedIndex: Int,
+    isMicActive: Boolean,
     onSelect: (Int) -> Unit,
+    onMicTap: () -> Unit,
     modifier: Modifier = Modifier,
     haptics: NovaHapticsEngine? = null
 ) {
-    BoxWithConstraints(
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .background(NovaColors.TrueBlack)
             .border(1.dp, NovaColors.BorderDim)
-            .padding(horizontal = 8.dp, vertical = 8.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        val tabWidth = maxWidth / labels.size.coerceAtLeast(1)
-        val indicatorOffset by animateDpAsState(
-            targetValue = tabWidth * selectedIndex,
-            animationSpec = NovaMotion.snappySpring(),
-            label = "morph_tab_offset"
-        )
+        BoxWithConstraints(modifier = Modifier.weight(1f)) {
+            val tabWidth = maxWidth / labels.size.coerceAtLeast(1)
+            val indicatorOffset by animateDpAsState(
+                targetValue = tabWidth * selectedIndex,
+                animationSpec = NovaMotion.snappySpring(),
+                label = "morph_tab_offset"
+            )
 
-        // Morphing active highlight track
-        Box(
-            modifier = Modifier
-                .offset(x = indicatorOffset)
-                .width(tabWidth)
-                .height(38.dp)
-                .padding(horizontal = 3.dp)
-                .border(1.5.dp, NovaColors.SignalRed)
-                .background(NovaColors.DeepRed.copy(alpha = 0.32f))
-        )
+            // Bending / morphing active highlight track
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(tabWidth)
+                    .height(40.dp)
+                    .padding(horizontal = 3.dp)
+                    .border(1.5.dp, NovaColors.SignalRed)
+                    .background(NovaColors.DeepRed.copy(alpha = 0.34f))
+            )
 
-        Row(modifier = Modifier.fillMaxWidth()) {
-            labels.forEachIndexed { index, label ->
-                val selected = index == selectedIndex
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(38.dp)
-                        .clickable {
-                            haptics?.pulseTick()
-                            onSelect(index)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) NovaColors.White else NovaColors.Muted
-                    )
+            Row(modifier = Modifier.fillMaxWidth()) {
+                labels.forEachIndexed { index, label ->
+                    val selected = index == selectedIndex
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clickable {
+                                haptics?.pulseTick()
+                                onSelect(index)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) NovaColors.White else NovaColors.Muted
+                        )
+                    }
                 }
             }
+        }
+
+        // Dedicated debounced MIC orb
+        Box(
+            modifier = Modifier
+                .height(40.dp)
+                .border(
+                    width = if (isMicActive) 2.dp else 1.dp,
+                    color = NovaColors.SignalRed
+                )
+                .background(
+                    if (isMicActive) NovaColors.SignalRed else NovaColors.DeepRed.copy(alpha = 0.32f)
+                )
+                .clickable(onClick = onMicTap)
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (isMicActive) "MIC ON" else "MIC",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isMicActive) NovaColors.TrueBlack else NovaColors.White
+            )
         }
     }
 }

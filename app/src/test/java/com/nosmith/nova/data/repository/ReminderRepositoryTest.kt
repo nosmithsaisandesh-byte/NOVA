@@ -55,7 +55,7 @@ class ReminderRepositoryTest {
     }
 
     @Test
-    fun `completeReminder rejects completion before scheduled time`() = runTest {
+    fun `completeReminder succeeds before scheduled time and cancels scheduling`() = runTest {
         val now = 1_900_000_000_000L
         val scheduled = now + 60_000L
         val created = repository.createReminder(
@@ -65,19 +65,13 @@ class ReminderRepositoryTest {
             nowMillis = now
         )
 
-        val earlyResult = repository.completeReminder(created.id, nowMillis = scheduled - 1_000L)
-        assertFalse(earlyResult)
-
-        val stillPending = repository.getReminderById(created.id)!!
-        assertFalse(stillPending.isCompleted)
-        assertEquals(RepeatState.IDLE, stillPending.repeatState)
-
-        val dueResult = repository.completeReminder(created.id, nowMillis = scheduled)
-        assertTrue(dueResult)
+        val earlyResult = repository.completeReminder(created.id, nowMillis = scheduled - 30_000L)
+        assertTrue(earlyResult)
 
         val completed = repository.getReminderById(created.id)!!
         assertTrue(completed.isCompleted)
         assertEquals(RepeatState.COMPLETED, completed.repeatState)
+        org.junit.Assert.assertNull(completed.nextAlertAtMillis)
     }
 
     @Test

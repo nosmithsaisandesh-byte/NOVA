@@ -6,11 +6,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,9 +38,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import com.nosmith.nova.NovaApplication
 import com.nosmith.nova.domain.model.Reminder
 import com.nosmith.nova.domain.model.RepeatState
@@ -64,8 +67,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * Interface 1: Main Dashboard.
- * Prioritizes active alerts, pending reminders, swipe actions, and upcoming tasks.
+ * NOVA 6.0 Tactical Dashboard:
+ * - Animated Standby / Active Alert HUD
+ * - Next Objective Hero with live countdown
+ * - Vertical Red Temporal Rail for upcoming reminders
+ * - Always-available HOLD TO COMPLETE + separate HOLD TO TERMINATE
  */
 @Composable
 fun NovaDashboardScreen(
@@ -94,6 +100,12 @@ fun NovaDashboardScreen(
 
     val pending = remember(reminders) { reminders.filter { !it.isCompleted } }
     val completed = remember(reminders) { reminders.filter { it.isCompleted } }
+    val nextObjective = remember(pending, activeAlert) {
+        if (activeAlert == null) pending.firstOrNull { it.isEnabled } else null
+    }
+    val timelineItems = remember(pending, nextObjective) {
+        if (nextObjective != null) pending.drop(1) else pending
+    }
 
     Box(modifier = modifier.fillMaxSize().background(NovaColors.TrueBlack)) {
         LazyColumn(
@@ -101,7 +113,7 @@ fun NovaDashboardScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item {
+            item(key = "adaptive_hud", contentType = "hud") {
                 NovaDotMatrixReveal(revealKey = "hud_${activeAlert?.id ?: 0L}") {
                     NovaAdaptiveHud(
                         speechState = speechState,
@@ -116,13 +128,26 @@ fun NovaDashboardScreen(
                 }
             }
 
-            item {
+            // Next Objective Hero (when no active alert is already occupying the hero)
+            if (nextObjective != null) {
+                item(key = "next_objective_${nextObjective.id}", contentType = "hero") {
+                    NovaDotMatrixReveal(revealKey = "hero_${nextObjective.id}") {
+                        NextObjectiveHero(
+                            reminder = nextObjective,
+                            onComplete = { onCompleteReminder(nextObjective.id) },
+                            onTerminate = { onTerminateReminder(nextObjective.id) }
+                        )
+                    }
+                }
+            }
+
+            item(key = "timeline_header", contentType = "header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     NovaSectionHeader(
-                        title = "PENDING TASKS",
+                        title = "UPCOMING TIMELINE",
                         trailing = "${pending.size} ARMED",
                         modifier = Modifier.weight(1f)
                     )
@@ -138,7 +163,7 @@ fun NovaDashboardScreen(
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
-                            text = "+ NEW",
+                            text = "+ ARM",
                             style = MaterialTheme.typography.labelSmall,
                             color = NovaColors.SignalRed
                         )
@@ -147,7 +172,7 @@ fun NovaDashboardScreen(
             }
 
             if (pending.isEmpty()) {
-                item {
+                item(key = "empty_queue", contentType = "empty") {
                     NovaDotMatrixReveal(revealKey = "empty_queue") {
                         NovaHudFrame(
                             borderColor = NovaColors.BorderDim,
@@ -161,12 +186,12 @@ fun NovaDashboardScreen(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 NovaTextDecoder(
-                                    text = "QUEUE CLEAR",
+                                    text = "TIMELINE CLEAR",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = NovaColors.White
                                 )
                                 Text(
-                                    text = "Tap NOVA // STANDBY above for floating voice capture or + NEW for manual entry.",
+                                    text = "Tap MIC for voice command or + ARM to schedule a reminder.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = NovaColors.Muted
                                 )
@@ -175,35 +200,74 @@ fun NovaDashboardScreen(
                     }
                 }
             } else {
-                items(pending, key = { it.id }) { reminder ->
-                    NovaSwipeReminderRow(
-                        onSwipeLeftDelete = { onDeleteReminder(reminder.id) },
-                        onSwipeRightToggle = { onToggleReminder(reminder.id, !reminder.isEnabled) },
-                        haptics = haptics
+                items(
+                    items = timelineItems,
+                    key = { it.id },
+                    contentType = { "timeline_item" }
+                ) { reminder ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
                     ) {
-                        ReminderCard(
-                            reminder = reminder,
+                        // Vertical Red Temporal Rail
+                        Column(
+                            modifier = Modifier
+                                .width(20.dp)
+                                .fillMaxHeight(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(
+                                        if (reminder.isEnabled) NovaColors.SignalRed else NovaColors.Muted
+                                    )
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .weight(1f)
+                                    .background(NovaColors.DeepRed)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(6.dp))
+
+                        NovaSwipeReminderRow(
+                            onSwipeLeftDelete = { onTerminateReminder(reminder.id) },
+                            onSwipeRightToggle = { onToggleReminder(reminder.id, !reminder.isEnabled) },
                             haptics = haptics,
-                            onToggleEnabled = { enabled -> onToggleReminder(reminder.id, enabled) },
-                            onOpenActionSheet = { actionSheetReminder = reminder },
-                            onEdit = { editingReminder = reminder },
-                            onDelete = { onDeleteReminder(reminder.id) },
-                            onComplete = { onCompleteReminder(reminder.id) },
-                            onTerminate = { onTerminateReminder(reminder.id) }
-                        )
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            ReminderTimelineCard(
+                                reminder = reminder,
+                                haptics = haptics,
+                                onToggleEnabled = { enabled -> onToggleReminder(reminder.id, enabled) },
+                                onOpenActionSheet = { actionSheetReminder = reminder },
+                                onEdit = { editingReminder = reminder },
+                                onDelete = { onDeleteReminder(reminder.id) },
+                                onComplete = { onCompleteReminder(reminder.id) },
+                                onTerminate = { onTerminateReminder(reminder.id) }
+                            )
+                        }
                     }
                 }
             }
 
             if (completed.isNotEmpty()) {
-                item {
+                item(key = "completed_header", contentType = "header") {
                     NovaSectionHeader(
-                        title = "COMPLETED",
+                        title = "COMPLETED LOG",
                         trailing = "${completed.size} DONE"
                     )
                 }
 
-                items(completed.take(5), key = { it.id }) { reminder ->
+                items(
+                    items = completed.take(5),
+                    key = { "done_${it.id}" },
+                    contentType = { "completed_item" }
+                ) { reminder ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -244,12 +308,13 @@ fun NovaDashboardScreen(
             title = "TASK_ACTIONS.exe",
             actions = if (targetSheet != null) {
                 listOf(
+                    NovaSheetAction("COMPLETE (DONE)") { onCompleteReminder(targetSheet.id) },
                     NovaSheetAction("EDIT REMINDER") { editingReminder = targetSheet },
                     NovaSheetAction(
                         if (targetSheet.isEnabled) "PAUSE REMINDER" else "ARM REMINDER"
                     ) { onToggleReminder(targetSheet.id, !targetSheet.isEnabled) },
-                    NovaSheetAction("DELETE REMINDER", isDestructive = true) {
-                        onDeleteReminder(targetSheet.id)
+                    NovaSheetAction("TERMINATE REMINDER", isDestructive = true) {
+                        onTerminateReminder(targetSheet.id)
                     }
                 )
             } else emptyList(),
@@ -271,7 +336,97 @@ fun NovaDashboardScreen(
 }
 
 @Composable
-private fun ReminderCard(
+private fun NextObjectiveHero(
+    reminder: Reminder,
+    onComplete: () -> Unit,
+    onTerminate: () -> Unit
+) {
+    val zone = runCatching { ZoneId.of(reminder.timezoneId) }.getOrDefault(ZoneId.systemDefault())
+    val formattedTime = Instant.ofEpochMilli(reminder.scheduledAtMillis)
+        .atZone(zone)
+        .format(DateTimeFormatter.ofPattern("hh:mm a • MMM dd"))
+
+    NovaHudFrame(
+        borderColor = NovaColors.SignalRed,
+        containerColor = NovaColors.Graphite
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "> NEXT OBJECTIVE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NovaColors.SignalRed
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                NextObjectiveCountdown(targetMillis = reminder.scheduledAtMillis)
+            }
+
+            NovaTextDecoder(
+                text = reminder.title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = NovaColors.White,
+                decodeKey = reminder.id
+            )
+
+            Text(
+                text = "$formattedTime (${reminder.timezoneId})",
+                style = MaterialTheme.typography.bodyMedium,
+                color = NovaColors.Muted
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                HoldToCompleteButton(
+                    onCompleted = onComplete,
+                    enabled = true,
+                    isTerminateMode = false,
+                    label = "HOLD DONE",
+                    modifier = Modifier.weight(1.4f)
+                )
+                HoldToCompleteButton(
+                    onCompleted = onTerminate,
+                    enabled = true,
+                    isTerminateMode = true,
+                    label = "TERMINATE",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NextObjectiveCountdown(targetMillis: Long) {
+    var nowMillis by remember(targetMillis) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(targetMillis) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
+    val deltaSec = ((targetMillis - nowMillis) / 1000L).coerceAtLeast(0L)
+    val h = deltaSec / 3600L
+    val m = (deltaSec % 3600L) / 60L
+    val s = deltaSec % 60L
+    Text(
+        text = if (deltaSec > 0) String.format("T-%02d:%02d:%02d", h, m, s) else "DUE NOW",
+        style = MaterialTheme.typography.labelLarge,
+        color = NovaColors.SignalRed
+    )
+}
+
+@Composable
+private fun ReminderTimelineCard(
     reminder: Reminder,
     haptics: NovaHapticsEngine,
     onToggleEnabled: (Boolean) -> Unit,
@@ -281,27 +436,13 @@ private fun ReminderCard(
     onComplete: () -> Unit,
     onTerminate: () -> Unit
 ) {
-    var nowMillis by remember(reminder.id, reminder.scheduledAtMillis) {
-        mutableLongStateOf(System.currentTimeMillis())
-    }
-    LaunchedEffect(reminder.id, reminder.scheduledAtMillis) {
-        while (nowMillis < reminder.scheduledAtMillis) {
-            delay(1000L)
-            nowMillis = System.currentTimeMillis()
-        }
-    }
-
     var menuExpanded by remember { mutableStateOf(false) }
-    var showLockedTip by remember { mutableStateOf(false) }
+    var showSwipeTip by remember { mutableStateOf(false) }
 
-    val isDue = nowMillis >= reminder.scheduledAtMillis
     val zone = runCatching { ZoneId.of(reminder.timezoneId) }.getOrDefault(ZoneId.systemDefault())
     val formattedDue = Instant.ofEpochMilli(reminder.scheduledAtMillis)
         .atZone(zone)
-        .format(DateTimeFormatter.ofPattern("MMM dd • HH:mm"))
-    val formattedTimeOnly = Instant.ofEpochMilli(reminder.scheduledAtMillis)
-        .atZone(zone)
-        .format(DateTimeFormatter.ofPattern("HH:mm"))
+        .format(DateTimeFormatter.ofPattern("MMM dd • hh:mm a"))
 
     val isAlerting = reminder.repeatState == RepeatState.ALERTING ||
         reminder.repeatState == RepeatState.REPEATING ||
@@ -361,7 +502,7 @@ private fun ReminderCard(
                         onDismiss = { menuExpanded = false },
                         items = listOf(
                             NovaSheetAction("EDIT") { onEdit() },
-                            NovaSheetAction("INFO: SWIPE TO TOGGLE") { showLockedTip = !showLockedTip },
+                            NovaSheetAction("GESTURE TIP") { showSwipeTip = !showSwipeTip },
                             NovaSheetAction("DELETE", isDestructive = true) { onDelete() }
                         ),
                         haptics = haptics
@@ -377,31 +518,33 @@ private fun ReminderCard(
             )
 
             Text(
-                text = "$formattedDue  •  ${reminder.timezoneId}",
+                text = "$formattedDue • ${reminder.timezoneId}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = NovaColors.Muted
             )
 
             NovaTooltip(
-                text = "SWIPE RIGHT TO PAUSE/ARM • SWIPE LEFT TO DELETE",
-                visible = showLockedTip
+                text = "SWIPE RIGHT TO PAUSE/ARM • SWIPE LEFT TO TERMINATE",
+                visible = showSwipeTip
             )
 
-            if (isDue) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 HoldToCompleteButton(
                     onCompleted = onComplete,
                     enabled = true,
                     isTerminateMode = false,
-                    label = "HOLD TO COMPLETE",
-                    modifier = Modifier.fillMaxWidth()
+                    label = "HOLD DONE",
+                    modifier = Modifier.weight(1.3f)
                 )
-            } else {
                 HoldToCompleteButton(
                     onCompleted = onTerminate,
                     enabled = true,
                     isTerminateMode = true,
-                    label = "HOLD TO TERMINATE",
-                    modifier = Modifier.fillMaxWidth()
+                    label = "TERMINATE",
+                    modifier = Modifier.weight(1f)
                 )
             }
         }

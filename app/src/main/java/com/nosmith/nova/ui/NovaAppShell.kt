@@ -1,22 +1,32 @@
 package com.nosmith.nova.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,7 +50,12 @@ import com.nosmith.nova.ui.overlay.SideEntryAlertPopup
 import com.nosmith.nova.ui.screens.NovaCreateScreen
 import com.nosmith.nova.ui.screens.NovaSettingsScreen
 import com.nosmith.nova.ui.theme.NovaColors
+import com.nosmith.nova.ui.theme.NovaMotion
 import com.nosmith.nova.voice.SpeechState
+import kotlinx.coroutines.delay
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun NovaAppShell(
@@ -101,9 +116,10 @@ fun NovaAppShell(
         (context.applicationContext as? NovaApplication)?.haptics ?: NovaHapticsEngine(context)
     }
 
+    // 0 = HUD (Dashboard), 1 = + ARM (Create), 2 = SYS (Settings)
     var selectedTab by remember { mutableIntStateOf(0) }
     var sidePopupDismissedId by remember { mutableIntStateOf(-1) }
-    val tabs = remember { listOf("QUEUE", "VOICE", "CREATE", "CONFIG") }
+    val tabs = remember { listOf("HUD", "+ ARM", "SYS") }
     val completedCount = remember(reminders) { reminders.count { it.isCompleted } }
 
     Scaffold(
@@ -125,11 +141,13 @@ fun NovaAppShell(
                         color = NovaColors.White
                     )
                     Text(
-                        text = "4.0 • 120HZ CYBERPUNK REMINDER ENGINE",
+                        text = "6.0 • TACTICAL REMINDER INSTRUMENT",
                         style = MaterialTheme.typography.labelSmall,
                         color = NovaColors.SignalRed
                     )
                 }
+                LiveTelemetryClock()
+                Spacer(modifier = Modifier.width(8.dp))
                 NovaStatusTag(
                     label = if (masterEnabled) "ARMED" else "OFF",
                     active = masterEnabled,
@@ -144,11 +162,13 @@ fun NovaAppShell(
             NovaMorphingTabBar(
                 labels = tabs,
                 selectedIndex = selectedTab,
-                onSelect = { index ->
-                    if (index == 1) {
-                        onStartVoice()
+                isMicActive = isVoiceOverlayVisible,
+                onSelect = { index -> selectedTab = index },
+                onMicTap = {
+                    if (isVoiceOverlayVisible) {
+                        onDismissVoiceOverlay()
                     } else {
-                        selectedTab = index
+                        onStartVoice()
                     }
                 },
                 haptics = haptics,
@@ -162,67 +182,83 @@ fun NovaAppShell(
                 .padding(innerPadding)
                 .background(NovaColors.TrueBlack)
         ) {
-            when (selectedTab) {
-                0 -> NovaDashboardScreen(
-                    reminders = reminders,
-                    activeAlert = activeAlert,
-                    speechState = speechState,
-                    masterEnabled = masterEnabled,
-                    onStartVoice = onStartVoice,
-                    onStopVoice = onStopVoice,
-                    onDismissVoiceError = onDismissVoiceOverlay,
-                    onNavigateToCreate = { selectedTab = 2 },
-                    onUpdateReminder = onUpdateReminder,
-                    onToggleReminder = onToggleReminder,
-                    onCompleteReminder = onCompleteReminder,
-                    onTerminateReminder = onTerminateReminder,
-                    onDeleteReminder = onDeleteReminder
-                )
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (fadeIn(NovaMotion.fastTween()) + slideInHorizontally(
+                        initialOffsetX = { dir * (it / 4) },
+                        animationSpec = NovaMotion.snappySpring()
+                    )) togetherWith (fadeOut(NovaMotion.fastTween(120)) + slideOutHorizontally(
+                        targetOffsetX = { -dir * (it / 4) },
+                        animationSpec = NovaMotion.fastTween(120)
+                    ))
+                },
+                label = "nova_screen_transition"
+            ) { tab ->
+                when (tab) {
+                    0 -> NovaDashboardScreen(
+                        reminders = reminders,
+                        activeAlert = activeAlert,
+                        speechState = speechState,
+                        masterEnabled = masterEnabled,
+                        onStartVoice = onStartVoice,
+                        onStopVoice = onStopVoice,
+                        onDismissVoiceError = onDismissVoiceOverlay,
+                        onNavigateToCreate = { selectedTab = 1 },
+                        onUpdateReminder = onUpdateReminder,
+                        onToggleReminder = onToggleReminder,
+                        onCompleteReminder = onCompleteReminder,
+                        onTerminateReminder = onTerminateReminder,
+                        onDeleteReminder = onDeleteReminder
+                    )
 
-                2 -> NovaCreateScreen(
-                    onCreateReminder = { title, millis ->
-                        val ok = onCreateManual(title, millis)
-                        if (ok) {
-                            selectedTab = 0
-                        }
-                        ok
-                    }
-                )
+                    1 -> NovaCreateScreen(
+                        onCreateReminder = { title, millis ->
+                            val ok = onCreateManual(title, millis)
+                            if (ok) {
+                                selectedTab = 0
+                            }
+                            ok
+                        },
+                        onCancel = { selectedTab = 0 }
+                    )
 
-                3 -> NovaSettingsScreen(
-                    masterEnabled = masterEnabled,
-                    wakeWordEnabled = wakeWordEnabled,
-                    ttsEnabled = ttsEnabled,
-                    sfxEnabled = sfxEnabled,
-                    hapticsEnabled = hapticsEnabled,
-                    reducedMotion = reducedMotion,
-                    ttsVoiceProfile = ttsVoiceProfile,
-                    ttsSpeechRate = ttsSpeechRate,
-                    ttsPitch = ttsPitch,
-                    ttsVoiceName = ttsVoiceName,
-                    availableVoices = availableVoices,
-                    voiceAudit = voiceAudit,
-                    exactAlarmGranted = exactAlarmGranted,
-                    overlayGranted = overlayGranted,
-                    completedCount = completedCount,
-                    onToggleMaster = onToggleMaster,
-                    onToggleWakeWord = onToggleWakeWord,
-                    onToggleTts = onToggleTts,
-                    onToggleSfx = onToggleSfx,
-                    onToggleHaptics = onToggleHaptics,
-                    onToggleReducedMotion = onToggleReducedMotion,
-                    onSelectVoiceProfile = onSelectVoiceProfile,
-                    onSelectSpeechRate = onSelectSpeechRate,
-                    onSelectPitch = onSelectPitch,
-                    onSelectVoice = onSelectVoice,
-                    onTestVoice = onTestVoice,
-                    onOpenTtsSettings = onOpenTtsSettings,
-                    onOpenOverlaySettings = onOpenOverlaySettings,
-                    onOpenExactAlarmSettings = onOpenExactAlarmSettings,
-                    onOpenAssistantSettings = onOpenAssistantSettings,
-                    onOpenAppInfoSettings = onOpenAppInfoSettings,
-                    onClearCompleted = onClearCompleted
-                )
+                    2 -> NovaSettingsScreen(
+                        masterEnabled = masterEnabled,
+                        wakeWordEnabled = wakeWordEnabled,
+                        ttsEnabled = ttsEnabled,
+                        sfxEnabled = sfxEnabled,
+                        hapticsEnabled = hapticsEnabled,
+                        reducedMotion = reducedMotion,
+                        ttsVoiceProfile = ttsVoiceProfile,
+                        ttsSpeechRate = ttsSpeechRate,
+                        ttsPitch = ttsPitch,
+                        ttsVoiceName = ttsVoiceName,
+                        availableVoices = availableVoices,
+                        voiceAudit = voiceAudit,
+                        exactAlarmGranted = exactAlarmGranted,
+                        overlayGranted = overlayGranted,
+                        completedCount = completedCount,
+                        onToggleMaster = onToggleMaster,
+                        onToggleWakeWord = onToggleWakeWord,
+                        onToggleTts = onToggleTts,
+                        onToggleSfx = onToggleSfx,
+                        onToggleHaptics = onToggleHaptics,
+                        onToggleReducedMotion = onToggleReducedMotion,
+                        onSelectVoiceProfile = onSelectVoiceProfile,
+                        onSelectSpeechRate = onSelectSpeechRate,
+                        onSelectPitch = onSelectPitch,
+                        onSelectVoice = onSelectVoice,
+                        onTestVoice = onTestVoice,
+                        onOpenTtsSettings = onOpenTtsSettings,
+                        onOpenOverlaySettings = onOpenOverlaySettings,
+                        onOpenExactAlarmSettings = onOpenExactAlarmSettings,
+                        onOpenAssistantSettings = onOpenAssistantSettings,
+                        onOpenAppInfoSettings = onOpenAppInfoSettings,
+                        onClearCompleted = onClearCompleted
+                    )
+                }
             }
 
             FloatingVoiceHud(
@@ -259,4 +295,23 @@ fun NovaAppShell(
             )
         }
     }
+}
+
+@Composable
+private fun LiveTelemetryClock() {
+    var clockText by remember {
+        mutableStateOf(ZonedDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm:ss")))
+    }
+    LaunchedEffect(Unit) {
+        val fmt = DateTimeFormatter.ofPattern("HH:mm:ss")
+        while (true) {
+            clockText = ZonedDateTime.now(ZoneId.systemDefault()).format(fmt)
+            delay(1000L)
+        }
+    }
+    Text(
+        text = clockText,
+        style = MaterialTheme.typography.labelSmall,
+        color = NovaColors.Muted
+    )
 }

@@ -148,9 +148,6 @@ class ReminderRepository(
         nowMillis: Long = System.currentTimeMillis()
     ): Boolean {
         val existing = dao.getById(id) ?: return false
-        if (nowMillis < existing.scheduledAtMillis) {
-            return false
-        }
         scheduler.cancelAllForReminder(id)
         notifications.cancelReminderNotification(id)
         announcer.stop()

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 sealed interface SpeechState {
     data object Idle : SpeechState
@@ -34,16 +35,14 @@ class NovaSpeechEngine(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var recognizer: SpeechRecognizer? = null
     private var usingOnDevice: Boolean = false
-    @Volatile
-    private var isSessionActive: Boolean = false
+    private val isSessionActive = AtomicBoolean(false)
 
     private val _state = MutableStateFlow<SpeechState>(SpeechState.Idle)
     val state: StateFlow<SpeechState> = _state.asStateFlow()
 
     fun startListening() {
+        if (!isSessionActive.compareAndSet(false, true)) return
         mainHandler.post {
-            if (isSessionActive) return@post
-            isSessionActive = true
             stopInternal()
             val onDeviceAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
@@ -84,12 +83,12 @@ class NovaSpeechEngine(private val context: Context) {
                 override fun onEndOfSpeech() {}
 
                 override fun onError(error: Int) {
-                    isSessionActive = false
+                    isSessionActive.set(false)
                     _state.value = SpeechState.Error(error, mapErrorMessage(error))
                 }
 
                 override fun onResults(results: Bundle?) {
-                    isSessionActive = false
+                    isSessionActive.set(false)
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val best = matches?.firstOrNull()?.trim().orEmpty()
                     if (best.isNotEmpty()) {
@@ -136,23 +135,23 @@ class NovaSpeechEngine(private val context: Context) {
     }
 
     fun stopListening() {
+        isSessionActive.set(false)
         mainHandler.post {
-            isSessionActive = false
             recognizer?.stopListening()
         }
     }
 
     fun reset() {
+        isSessionActive.set(false)
         mainHandler.post {
-            isSessionActive = false
             stopInternal()
             _state.value = SpeechState.Idle
         }
     }
 
     fun destroy() {
+        isSessionActive.set(false)
         mainHandler.post {
-            isSessionActive = false
             stopInternal()
         }
     }
