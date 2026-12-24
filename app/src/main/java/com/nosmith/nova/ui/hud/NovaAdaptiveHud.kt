@@ -40,6 +40,7 @@ import com.nosmith.nova.domain.model.Reminder
 import com.nosmith.nova.domain.model.RepeatState
 import com.nosmith.nova.ui.components.HoldToCompleteButton
 import com.nosmith.nova.ui.components.NovaHudFrame
+import com.nosmith.nova.ui.components.NovaLogo
 import com.nosmith.nova.ui.components.NovaPillFrame
 import com.nosmith.nova.ui.components.NovaSegmentedBar
 import com.nosmith.nova.ui.components.NovaStatusTag
@@ -140,11 +141,10 @@ private fun StandbyHud(
             .fillMaxWidth()
             .clickable(enabled = masterEnabled, onClick = onActivateVoice)
     ) {
-        Icon(
-            imageVector = Icons.Default.Mic,
-            contentDescription = "Activate voice capture",
-            tint = if (masterEnabled) NovaColors.SignalRed else NovaColors.Muted,
-            modifier = Modifier.size(18.dp)
+        NovaLogo(
+            size = 24.dp,
+            animateEntrance = false,
+            accentColor = if (masterEnabled) NovaColors.SignalRed else NovaColors.Muted
         )
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -154,11 +154,17 @@ private fun StandbyHud(
                 color = NovaColors.White
             )
             Text(
-                text = if (masterEnabled) "TAP TO ISSUE VOICE REMINDER" else "SYSTEM ARMED: FALSE",
+                text = if (masterEnabled) "TAP TO SPEAK REMINDER" else "SYSTEM ARMED: FALSE",
                 style = MaterialTheme.typography.labelSmall,
                 color = NovaColors.Muted
             )
         }
+        Icon(
+            imageVector = Icons.Default.Mic,
+            contentDescription = "Activate voice capture",
+            tint = if (masterEnabled) NovaColors.SignalRed else NovaColors.Muted,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 

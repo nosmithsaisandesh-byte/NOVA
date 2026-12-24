@@ -33,6 +33,7 @@ import com.nosmith.nova.ui.components.NovaDepthCarousel
 import com.nosmith.nova.ui.components.NovaHudFrame
 import com.nosmith.nova.ui.components.NovaSectionHeader
 import com.nosmith.nova.ui.components.NovaStatusTag
+import com.nosmith.nova.ui.components.NovaStretchySegmentedBar
 import com.nosmith.nova.ui.theme.NovaColors
 
 /**
@@ -46,7 +47,9 @@ fun NovaSettingsScreen(
     wakeWordEnabled: Boolean,
     ttsEnabled: Boolean,
     sfxEnabled: Boolean,
+    sfxVolume: Float,
     hapticsEnabled: Boolean,
+    hapticIntensity: Float,
     reducedMotion: Boolean,
     ttsVoiceProfile: NovaVoiceProfile,
     ttsSpeechRate: Float,
@@ -61,8 +64,11 @@ fun NovaSettingsScreen(
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleTts: (Boolean) -> Unit,
     onToggleSfx: (Boolean) -> Unit,
+    onSelectSfxVolume: (Float) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
+    onSelectHapticIntensity: (Float) -> Unit,
     onToggleReducedMotion: (Boolean) -> Unit,
+    onOpenCreatorPage: () -> Unit,
     onSelectVoiceProfile: (NovaVoiceProfile) -> Unit,
     onSelectSpeechRate: (Float) -> Unit,
     onSelectPitch: (Float) -> Unit,
@@ -131,6 +137,19 @@ fun NovaSettingsScreen(
                         haptics = haptics,
                         onCheckedChange = onToggleSfx
                     )
+                    if (sfxEnabled) {
+                        Text(
+                            text = "SFX VOLUME // ${(sfxVolume * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NovaColors.SignalRed
+                        )
+                        NovaCyberSlider(
+                            value = sfxVolume,
+                            valueRange = 0.25f..1.0f,
+                            onValueChange = onSelectSfxVolume,
+                            haptics = haptics
+                        )
+                    }
                     SettingSwitchRow(
                         title = "HAPTIC ENGINE 2.0",
                         subtitle = "Tactile pulses, progressive HOLD DONE & switch feedback",
@@ -138,6 +157,19 @@ fun NovaSettingsScreen(
                         haptics = haptics,
                         onCheckedChange = onToggleHaptics
                     )
+                    if (hapticsEnabled) {
+                        Text(
+                            text = "HAPTIC INTENSITY // ${(hapticIntensity * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NovaColors.SignalRed
+                        )
+                        NovaCyberSlider(
+                            value = hapticIntensity,
+                            valueRange = 0.40f..1.0f,
+                            onValueChange = onSelectHapticIntensity,
+                            haptics = haptics
+                        )
+                    }
                     SettingSwitchRow(
                         title = "REDUCED MOTION",
                         subtitle = "Disables impact shakes, scan sweeps & heavy transitions",
@@ -185,6 +217,18 @@ fun NovaSettingsScreen(
                         text = "VOICE PERSONALITY PROFILE",
                         style = MaterialTheme.typography.labelSmall,
                         color = NovaColors.SignalRed
+                    )
+
+                    NovaStretchySegmentedBar(
+                        options = listOf("NOVA MALE", "NOVA FEMALE"),
+                        selectedIndex = if (ttsVoiceProfile == NovaVoiceProfile.MALE_COMPOSED) 0 else 1,
+                        onSelect = { idx ->
+                            onSelectVoiceProfile(
+                                if (idx == 0) NovaVoiceProfile.MALE_COMPOSED
+                                else NovaVoiceProfile.FEMALE_COMPOSED
+                            )
+                        },
+                        haptics = haptics
                     )
 
                     NovaDepthCarousel(items = NovaVoiceProfile.entries) { profile, _ ->
@@ -400,6 +444,28 @@ fun NovaSettingsScreen(
                 }
             }
         }
+        item {
+            NovaSectionHeader(title = "CREATOR & SYSTEM IDENTITY")
+        }
+
+        item {
+            NovaHudFrame(
+                borderColor = NovaColors.SignalRed,
+                containerColor = NovaColors.Graphite,
+                showScanlines = false
+            ) {
+                ActionSettingRow(
+                    title = "NOSMITH.EXE // NOVA",
+                    subtitle = "Developer signature, N-logo & build telemetry",
+                    actionLabel = "OPEN PAGE",
+                    onClick = {
+                        haptics.pulseButton()
+                        onOpenCreatorPage()
+                    },
+                    modifier = Modifier.padding(14.dp)
+                )
+            }
+        }
     }
 }
 
@@ -495,10 +561,11 @@ private fun ActionSettingRow(
     title: String,
     subtitle: String,
     actionLabel: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {

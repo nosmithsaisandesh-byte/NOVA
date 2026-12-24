@@ -43,8 +43,8 @@ class NovaSoundEngine(
     fun preload() {
         scope.launch {
             if (buffers.isEmpty()) {
-                buffers[NovaSoundEffect.MIC_ON] = synthesizeSweep(390.0, 780.0, 115, 0.34)
-                buffers[NovaSoundEffect.MIC_OFF] = synthesizeSweep(690.0, 330.0, 105, 0.30)
+                buffers[NovaSoundEffect.MIC_ON] = synthesizeMicOn()
+                buffers[NovaSoundEffect.MIC_OFF] = synthesizeMicOff()
                 buffers[NovaSoundEffect.LISTENING] = synthesizeTone(540.0, 48, 0.16)
                 buffers[NovaSoundEffect.COMMAND_RECOGNIZED] = synthesizeClick(1080.0, 42, 0.34)
                 buffers[NovaSoundEffect.SUCCESS] = synthesizeTwoStage(523.25, 783.99, 95, 115, 0.38)
@@ -65,8 +65,8 @@ class NovaSoundEngine(
 
         playJob = scope.launch {
             val pcm = buffers[effect] ?: when (effect) {
-                NovaSoundEffect.MIC_ON -> synthesizeSweep(390.0, 780.0, 115, 0.34)
-                NovaSoundEffect.MIC_OFF -> synthesizeSweep(690.0, 330.0, 105, 0.30)
+                NovaSoundEffect.MIC_ON -> synthesizeMicOn()
+                NovaSoundEffect.MIC_OFF -> synthesizeMicOff()
                 NovaSoundEffect.LISTENING -> synthesizeTone(540.0, 48, 0.16)
                 NovaSoundEffect.COMMAND_RECOGNIZED -> synthesizeClick(1080.0, 42, 0.34)
                 NovaSoundEffect.SUCCESS -> synthesizeTwoStage(523.25, 783.99, 95, 115, 0.38)
@@ -145,6 +145,8 @@ class NovaSoundEngine(
         }
 
         runCatching {
+            val vol = if (isAlarmStream) 1.0f else preferences.getSfxVolume()
+            track.setVolume(vol)
             track.write(pcm, 0, pcm.size)
             track.play()
             val durationMs = (pcm.size * 1000L) / SAMPLE_RATE
@@ -163,6 +165,54 @@ class NovaSoundEngine(
     }
 
     // --- DSP Synthesis Helpers (Low-pass smoothed, harmonic-textured, transient-controlled) ---
+
+    /**
+     * Sleek, original futuristic MIC ON activation:
+     * Two-harmonic rising chime (330Hz->660Hz + 990Hz shimmer) with soft attack & silky tail.
+     */
+    private fun synthesizeMicOn(): ShortArray {
+        val ms = 130
+        val n = (SAMPLE_RATE * ms) / 1000
+        val out = ShortArray(n)
+        var p1 = 0.0
+        var p2 = 0.0
+        var lp = 0.0
+        for (i in 0 until n) {
+            val t = i.toDouble() / n
+            val f1 = 330.0 + 330.0 * (1.0 - (1.0 - t) * (1.0 - t))
+            val f2 = f1 * 1.5
+            p1 += 2.0 * PI * f1 / SAMPLE_RATE
+            p2 += 2.0 * PI * f2 / SAMPLE_RATE
+            val attack = (1.0 - exp(-22.0 * t))
+            val decay = exp(-2.8 * t)
+            val raw = (sin(p1) * 0.72 + sin(p2) * 0.28) * attack * decay * 0.36
+            lp = lp * 0.42 + raw * 0.58
+            out[i] = (lp * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return out
+    }
+
+    /**
+     * Restrained, crisp futuristic MIC OFF shutdown:
+     * Smooth descending closure (600Hz->250Hz) with damped transient.
+     */
+    private fun synthesizeMicOff(): ShortArray {
+        val ms = 115
+        val n = (SAMPLE_RATE * ms) / 1000
+        val out = ShortArray(n)
+        var p = 0.0
+        var lp = 0.0
+        for (i in 0 until n) {
+            val t = i.toDouble() / n
+            val f = 600.0 - 350.0 * (t * t)
+            p += 2.0 * PI * f / SAMPLE_RATE
+            val env = (1.0 - exp(-28.0 * t)) * exp(-3.4 * t)
+            val raw = (sin(p) * 0.84 + sin(p * 0.5) * 0.16) * env * 0.32
+            lp = lp * 0.45 + raw * 0.55
+            out[i] = (lp * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return out
+    }
 
     private fun synthesizeSweep(f0: Double, f1: Double, ms: Int, gain: Double): ShortArray {
         val n = (SAMPLE_RATE * ms) / 1000

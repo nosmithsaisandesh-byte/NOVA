@@ -3,11 +3,13 @@ package com.nosmith.nova.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -16,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,7 +51,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -102,7 +109,7 @@ fun NovaWheelPicker(
 
     Box(
         modifier = modifier
-            .height(108.dp)
+            .height(132.dp)
             .border(1.dp, NovaColors.BorderDim)
             .background(NovaColors.TrueBlack),
         contentAlignment = Alignment.Center
@@ -110,14 +117,14 @@ fun NovaWheelPicker(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(36.dp)
+                .height(44.dp)
                 .border(1.dp, NovaColors.SignalRed)
-                .background(NovaColors.DeepRed.copy(alpha = 0.16f))
+                .background(NovaColors.DeepRed.copy(alpha = 0.18f))
         )
         LazyColumn(
             state = listState,
             flingBehavior = flingBehavior,
-            contentPadding = PaddingValues(vertical = 36.dp),
+            contentPadding = PaddingValues(vertical = 44.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             items(items.size) { index ->
@@ -126,7 +133,7 @@ fun NovaWheelPicker(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(36.dp)
+                        .height(44.dp)
                         .graphicsLayer {
                             rotationX = dist * -24f
                             val scale = if (isSelected) 1.06f else (1f - abs(dist) * 0.12f)
@@ -356,7 +363,96 @@ fun NovaSpinnerToCheck(
 }
 
 /**
- * 12. Bending and morphing cyberpunk bottom HUD bar with dedicated debounced MIC trigger.
+ * Reference-inspired Stretchy Highlight Segmented Bar:
+ * Leading and trailing edges animate with staggered spring stiffness so the highlight
+ * stretches elastically as it travels to the next option.
+ */
+@Composable
+fun NovaStretchySegmentedBar(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    haptics: NovaHapticsEngine? = null
+) {
+    val reducedMotion = rememberReducedMotion()
+    var prevIndex by remember { mutableStateOf(selectedIndex) }
+    val movingRight = selectedIndex >= prevIndex
+
+    LaunchedEffect(selectedIndex) {
+        prevIndex = selectedIndex
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .border(1.dp, NovaColors.BorderDim)
+            .background(Color(0xCC0D0D0D))
+            .padding(3.dp)
+    ) {
+        val segWidth = maxWidth / options.size.coerceAtLeast(1)
+        val targetStart = segWidth * selectedIndex
+        val targetEnd = targetStart + segWidth
+
+        val fastSpec = if (reducedMotion) tween<androidx.compose.ui.unit.Dp>(40) else spring<androidx.compose.ui.unit.Dp>(
+            dampingRatio = 0.72f,
+            stiffness = Spring.StiffnessMedium
+        )
+        val trailSpec = if (reducedMotion) tween<androidx.compose.ui.unit.Dp>(40) else spring<androidx.compose.ui.unit.Dp>(
+            dampingRatio = 0.68f,
+            stiffness = Spring.StiffnessLow
+        )
+
+        val animatedStart by animateDpAsState(
+            targetValue = targetStart,
+            animationSpec = if (movingRight) trailSpec else fastSpec,
+            label = "stretchy_start"
+        )
+        val animatedEnd by animateDpAsState(
+            targetValue = targetEnd,
+            animationSpec = if (movingRight) fastSpec else trailSpec,
+            label = "stretchy_end"
+        )
+        val highlightWidth = (animatedEnd - animatedStart).coerceAtLeast(segWidth * 0.6f)
+
+        Box(
+            modifier = Modifier
+                .offset(x = animatedStart)
+                .width(highlightWidth)
+                .height(34.dp)
+                .border(1.dp, NovaColors.SignalRed)
+                .background(NovaColors.DeepRed.copy(alpha = 0.42f))
+        )
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, label ->
+                val selected = index == selectedIndex
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clickable {
+                            haptics?.pulseButtonPress()
+                            onSelect(index)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) NovaColors.White else NovaColors.Muted
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 12. Reference-inspired Bending Tab Bar:
+ * Translucent dark-glass bar that physically bends/warps around the thumb tap
+ * with spring physics and Signal Red specular rim lighting.
  */
 @Composable
 fun NovaMorphingTabBar(
@@ -368,11 +464,77 @@ fun NovaMorphingTabBar(
     modifier: Modifier = Modifier,
     haptics: NovaHapticsEngine? = null
 ) {
+    val reducedMotion = rememberReducedMotion()
+    var tapXRatio by remember { mutableFloatStateOf(0.5f) }
+    var isPressed by remember { mutableStateOf(false) }
+
+    val bendStrength by animateFloatAsState(
+        targetValue = if (isPressed && !reducedMotion) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMedium),
+        label = "tab_bend"
+    )
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(NovaColors.TrueBlack)
-            .border(1.dp, NovaColors.BorderDim)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .drawBehind {
+                val w = size.width
+                val h = size.height
+                val tapX = (w * tapXRatio).coerceIn(w * 0.12f, w * 0.88f)
+                val bendPx = 8.dp.toPx() * bendStrength
+                val spread = w * 0.18f
+
+                // Bending glass silhouette path
+                val path = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo((tapX - spread).coerceAtLeast(0f), 0f)
+                    cubicTo(
+                        tapX - spread * 0.45f, 0f,
+                        tapX - spread * 0.35f, bendPx,
+                        tapX, bendPx
+                    )
+                    cubicTo(
+                        tapX + spread * 0.35f, bendPx,
+                        tapX + spread * 0.45f, 0f,
+                        (tapX + spread).coerceAtMost(w), 0f
+                    )
+                    lineTo(w, 0f)
+                    lineTo(w, h)
+                    lineTo(0f, h)
+                    close()
+                }
+                drawPath(path, color = Color(0xD80A0A0A))
+                drawPath(
+                    path = path,
+                    color = NovaColors.SignalRed.copy(alpha = 0.38f + 0.45f * bendStrength),
+                    style = Stroke(width = 1.2.dp.toPx())
+                )
+                if (bendStrength > 0.05f) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                NovaColors.SignalRed.copy(alpha = 0.28f * bendStrength),
+                                Color.Transparent
+                            ),
+                            center = Offset(tapX, h * 0.5f),
+                            radius = spread * 1.1f
+                        ),
+                        radius = spread * 1.1f,
+                        center = Offset(tapX, h * 0.5f)
+                    )
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = { offset ->
+                        tapXRatio = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        isPressed = true
+                        tryAwaitRelease()
+                        isPressed = false
+                    }
+                )
+            }
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -385,7 +547,6 @@ fun NovaMorphingTabBar(
                 label = "morph_tab_offset"
             )
 
-            // Bending / morphing active highlight track
             Box(
                 modifier = Modifier
                     .offset(x = indicatorOffset)
@@ -403,9 +564,19 @@ fun NovaMorphingTabBar(
                         modifier = Modifier
                             .weight(1f)
                             .height(40.dp)
-                            .clickable {
-                                haptics?.pulseTick()
-                                onSelect(index)
+                            .pointerInput(index) {
+                                detectTapGestures(
+                                    onPress = { offset ->
+                                        tapXRatio = ((index + 0.5f) / labels.size.toFloat()).coerceIn(0.1f, 0.8f)
+                                        isPressed = true
+                                        tryAwaitRelease()
+                                        isPressed = false
+                                    },
+                                    onTap = {
+                                        haptics?.pulseTick()
+                                        onSelect(index)
+                                    }
+                                )
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -419,7 +590,6 @@ fun NovaMorphingTabBar(
             }
         }
 
-        // Dedicated debounced MIC orb
         Box(
             modifier = Modifier
                 .height(40.dp)
@@ -430,7 +600,17 @@ fun NovaMorphingTabBar(
                 .background(
                     if (isMicActive) NovaColors.SignalRed else NovaColors.DeepRed.copy(alpha = 0.32f)
                 )
-                .clickable(onClick = onMicTap)
+                .pointerInput(isMicActive) {
+                    detectTapGestures(
+                        onPress = {
+                            tapXRatio = 0.90f
+                            isPressed = true
+                            tryAwaitRelease()
+                            isPressed = false
+                        },
+                        onTap = { onMicTap() }
+                    )
+                }
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center
         ) {

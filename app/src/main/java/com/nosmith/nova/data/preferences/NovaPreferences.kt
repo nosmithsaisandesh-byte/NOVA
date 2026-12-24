@@ -26,8 +26,14 @@ class NovaPreferences(context: Context) {
     private val _sfxEnabled = MutableStateFlow(prefs.getBoolean(KEY_SFX_ENABLED, true))
     val sfxEnabled: StateFlow<Boolean> = _sfxEnabled.asStateFlow()
 
+    private val _sfxVolume = MutableStateFlow(prefs.getFloat(KEY_SFX_VOLUME, 0.85f))
+    val sfxVolume: StateFlow<Float> = _sfxVolume.asStateFlow()
+
     private val _hapticsEnabled = MutableStateFlow(prefs.getBoolean(KEY_HAPTICS_ENABLED, true))
     val hapticsEnabled: StateFlow<Boolean> = _hapticsEnabled.asStateFlow()
+
+    private val _hapticIntensity = MutableStateFlow(prefs.getFloat(KEY_HAPTIC_INTENSITY, 0.85f))
+    val hapticIntensity: StateFlow<Float> = _hapticIntensity.asStateFlow()
 
     private val _reducedMotion = MutableStateFlow(prefs.getBoolean(KEY_REDUCED_MOTION, false))
     val reducedMotion: StateFlow<Boolean> = _reducedMotion.asStateFlow()
@@ -79,10 +85,24 @@ class NovaPreferences(context: Context) {
         _sfxEnabled.value = enabled
     }
 
+    fun getSfxVolume(): Float = _sfxVolume.value
+    fun setSfxVolume(volume: Float) {
+        val clamped = volume.coerceIn(0.25f, 1.0f)
+        prefs.edit().putFloat(KEY_SFX_VOLUME, clamped).apply()
+        _sfxVolume.value = clamped
+    }
+
     fun isHapticsEnabled(): Boolean = _hapticsEnabled.value
     fun setHapticsEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_HAPTICS_ENABLED, enabled).apply()
         _hapticsEnabled.value = enabled
+    }
+
+    fun getHapticIntensity(): Float = _hapticIntensity.value
+    fun setHapticIntensity(intensity: Float) {
+        val clamped = intensity.coerceIn(0.40f, 1.0f)
+        prefs.edit().putFloat(KEY_HAPTIC_INTENSITY, clamped).apply()
+        _hapticIntensity.value = clamped
     }
 
     fun isReducedMotion(): Boolean = _reducedMotion.value
@@ -130,7 +150,9 @@ class NovaPreferences(context: Context) {
         private const val KEY_WAKE_WORD_ENABLED = "wake_word_enabled"
         private const val KEY_TTS_ENABLED = "tts_enabled"
         private const val KEY_SFX_ENABLED = "sfx_enabled"
+        private const val KEY_SFX_VOLUME = "sfx_volume"
         private const val KEY_HAPTICS_ENABLED = "haptics_enabled"
+        private const val KEY_HAPTIC_INTENSITY = "haptic_intensity"
         private const val KEY_REDUCED_MOTION = "reduced_motion"
         private const val KEY_TTS_VOICE_PROFILE = "tts_voice_profile"
         private const val KEY_TTS_SPEECH_RATE = "tts_speech_rate"

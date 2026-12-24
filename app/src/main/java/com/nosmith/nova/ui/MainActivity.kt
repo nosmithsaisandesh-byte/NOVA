@@ -62,7 +62,9 @@ class MainActivity : ComponentActivity() {
                 val wakeWordEnabled by viewModel.wakeWordEnabled.collectAsStateWithLifecycle()
                 val ttsEnabled by viewModel.ttsEnabled.collectAsStateWithLifecycle()
                 val sfxEnabled by viewModel.sfxEnabled.collectAsStateWithLifecycle()
+                val sfxVolume by viewModel.sfxVolume.collectAsStateWithLifecycle()
                 val hapticsEnabled by viewModel.hapticsEnabled.collectAsStateWithLifecycle()
+                val hapticIntensity by viewModel.hapticIntensity.collectAsStateWithLifecycle()
                 val reducedMotion by viewModel.reducedMotion.collectAsStateWithLifecycle()
                 val ttsVoiceProfile by viewModel.ttsVoiceProfile.collectAsStateWithLifecycle()
                 val ttsSpeechRate by viewModel.ttsSpeechRate.collectAsStateWithLifecycle()
@@ -84,7 +86,9 @@ class MainActivity : ComponentActivity() {
                         wakeWordEnabled = wakeWordEnabled,
                         ttsEnabled = ttsEnabled,
                         sfxEnabled = sfxEnabled,
+                        sfxVolume = sfxVolume,
                         hapticsEnabled = hapticsEnabled,
+                        hapticIntensity = hapticIntensity,
                         reducedMotion = reducedMotion,
                         ttsVoiceProfile = ttsVoiceProfile,
                         ttsSpeechRate = ttsSpeechRate,
@@ -104,7 +108,9 @@ class MainActivity : ComponentActivity() {
                         },
                         onToggleTts = viewModel::setTtsEnabled,
                         onToggleSfx = viewModel::setSfxEnabled,
+                        onSelectSfxVolume = viewModel::setSfxVolume,
                         onToggleHaptics = viewModel::setHapticsEnabled,
+                        onSelectHapticIntensity = viewModel::setHapticIntensity,
                         onToggleReducedMotion = viewModel::setReducedMotion,
                         onSelectVoiceProfile = viewModel::setTtsVoiceProfile,
                         onSelectSpeechRate = viewModel::setTtsSpeechRate,

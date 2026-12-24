@@ -167,10 +167,16 @@ class NovaHapticsEngine(
         runCatching { vibrator?.cancel() }
     }
 
+    private fun scaleAmp(base: Int): Int {
+        val factor = preferences?.getHapticIntensity() ?: 0.85f
+        return (base * factor).toInt().coerceIn(1, 255)
+    }
+
     private fun vibrateOneShot(durationMs: Long, amplitude: Int, isAlarm: Boolean) {
         val vib = vibrator ?: return
+        val scaled = if (isAlarm) amplitude else scaleAmp(amplitude)
         val effect = if (vib.hasAmplitudeControl()) {
-            VibrationEffect.createOneShot(durationMs, amplitude)
+            VibrationEffect.createOneShot(durationMs, scaled)
         } else {
             VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE)
         }

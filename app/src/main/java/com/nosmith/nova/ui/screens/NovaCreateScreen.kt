@@ -37,6 +37,7 @@ import com.nosmith.nova.ui.components.NovaDotMatrixReveal
 import com.nosmith.nova.ui.components.NovaHudFrame
 import com.nosmith.nova.ui.components.NovaSectionHeader
 import com.nosmith.nova.ui.components.NovaSpinnerToCheck
+import com.nosmith.nova.ui.components.NovaStretchySegmentedBar
 import com.nosmith.nova.ui.components.NovaTextDecoder
 import com.nosmith.nova.ui.components.NovaWheelPicker
 import com.nosmith.nova.ui.theme.NovaColors
@@ -218,57 +219,61 @@ fun NovaCreateScreen(
                     val timeText = selectedDateTime.format(
                         DateTimeFormatter.ofPattern(if (use24HourFormat) "HH:mm" else "hh:mm a")
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, NovaColors.SignalRed)
+                            .background(NovaColors.TrueBlack)
+                            .clickable {
+                                haptics.pulseButton()
+                                DatePickerDialog(
+                                    context,
+                                    { _, y, m, d ->
+                                        selectedDateTime = selectedDateTime
+                                            .withYear(y)
+                                            .withMonth(m + 1)
+                                            .withDayOfMonth(d)
+                                            .withSecond(0)
+                                            .withNano(0)
+                                    },
+                                    selectedDateTime.year,
+                                    selectedDateTime.monthValue - 1,
+                                    selectedDateTime.dayOfMonth
+                                ).show()
+                            }
+                            .padding(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .border(1.dp, NovaColors.BorderDim)
-                                .background(NovaColors.TrueBlack)
-                                .clickable {
-                                    haptics.pulseButton()
-                                    DatePickerDialog(
-                                        context,
-                                        { _, y, m, d ->
-                                            selectedDateTime = selectedDateTime
-                                                .withYear(y)
-                                                .withMonth(m + 1)
-                                                .withDayOfMonth(d)
-                                                .withSecond(0)
-                                                .withNano(0)
-                                        },
-                                        selectedDateTime.year,
-                                        selectedDateTime.monthValue - 1,
-                                        selectedDateTime.dayOfMonth
-                                    ).show()
+                        Text(
+                            text = "DATE // $dateText   •   TIME // $timeText",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NovaColors.White
+                        )
+                    }
+
+                    NovaStretchySegmentedBar(
+                        options = listOf("12H FORMAT", "24H FORMAT"),
+                        selectedIndex = if (use24HourFormat) 1 else 0,
+                        onSelect = { idx -> use24HourFormat = idx == 1 },
+                        haptics = haptics
+                    )
+
+                    if (!use24HourFormat) {
+                        val isPm = selectedHour >= 12
+                        NovaStretchySegmentedBar(
+                            options = listOf("AM", "PM"),
+                            selectedIndex = if (isPm) 1 else 0,
+                            onSelect = { idx ->
+                                val wantPm = idx == 1
+                                if (wantPm && selectedHour < 12) {
+                                    selectedHour += 12
+                                    selectedDateTime = selectedDateTime.withHour(selectedHour).withSecond(0).withNano(0)
+                                } else if (!wantPm && selectedHour >= 12) {
+                                    selectedHour -= 12
+                                    selectedDateTime = selectedDateTime.withHour(selectedHour).withSecond(0).withNano(0)
                                 }
-                                .padding(12.dp)
-                        ) {
-                            Text(
-                                text = "DATE // $dateText  •  $timeText",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NovaColors.White
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .border(1.dp, NovaColors.SignalRed)
-                                .background(NovaColors.TrueBlack)
-                                .clickable {
-                                    haptics.pulseTick()
-                                    use24HourFormat = !use24HourFormat
-                                }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (use24HourFormat) "24H" else "12H",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = NovaColors.SignalRed
-                            )
-                        }
+                            },
+                            haptics = haptics
+                        )
                     }
 
                     val preAlertTime = selectedDateTime.minusSeconds(15)

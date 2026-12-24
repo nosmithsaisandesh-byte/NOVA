@@ -8,9 +8,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -21,14 +24,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.nosmith.nova.NovaApplication
 import com.nosmith.nova.scheduler.ReminderScheduler
+import com.nosmith.nova.ui.components.NovaLogo
+import com.nosmith.nova.ui.components.NovaPixelNetworkBackground
 import com.nosmith.nova.ui.hud.NovaAdaptiveHud
 import com.nosmith.nova.ui.theme.NovaColors
 import com.nosmith.nova.ui.theme.NovaTheme
+import com.nosmith.nova.ui.theme.ProvideNovaMotion
 import com.nosmith.nova.voice.SpeechState
 import kotlinx.coroutines.launch
 
 /**
- * Full-screen / lockscreen red system flyout for active NOVA reminder alerts.
+ * NOVA's own lock-screen / ambient alert visual flyout.
+ * Displays the animated N logo, pixel constellation, and active alert terminal.
  */
 class ReminderAlertActivity : ComponentActivity() {
 
@@ -43,55 +50,73 @@ class ReminderAlertActivity : ComponentActivity() {
 
         setContent {
             NovaTheme {
+                val reducedMotion by app.preferences.reducedMotion
+                    .collectAsStateWithLifecycle()
                 val activeAlert by app.repository.observeActiveAlert()
                     .collectAsStateWithLifecycle(initialValue = null)
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(NovaColors.VoidBlack)
-                        .padding(20.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                ProvideNovaMotion(userReducedMotion = reducedMotion) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(NovaColors.TrueBlack)
                     ) {
-                        Text(
-                            text = "NOSMITH.EXE // NOVA ALERT FLYOUT",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NovaColors.SignalRed
-                        )
+                        NovaPixelNetworkBackground()
 
-                        if (activeAlert != null) {
-                            NovaAdaptiveHud(
-                                speechState = SpeechState.Idle,
-                                activeAlert = activeAlert,
-                                masterEnabled = true,
-                                onStartListening = {},
-                                onStopListening = {},
-                                onDismissError = {},
-                                onCompleteAlert = { id ->
-                                    lifecycleScope.launch {
-                                        app.repository.completeReminder(id)
-                                        finish()
-                                    }
-                                },
-                                onTerminateAlert = { id ->
-                                    lifecycleScope.launch {
-                                        app.repository.terminateReminder(id)
-                                        finish()
-                                    }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.Center)
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                NovaLogo(size = 34.dp, animateEntrance = true)
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "NOSMITH.EXE // NOVA",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = NovaColors.White
+                                    )
+                                    Text(
+                                        text = "LOCK-SCREEN ALERT TERMINAL",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = NovaColors.SignalRed
+                                    )
                                 }
-                            )
-                        } else {
-                            Text(
-                                text = "NO ACTIVE ALERTS PENDING.",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = NovaColors.Muted
-                            )
-                            if (targetId <= 0L) {
-                                finish()
+                            }
+
+                            if (activeAlert != null) {
+                                NovaAdaptiveHud(
+                                    speechState = SpeechState.Idle,
+                                    activeAlert = activeAlert,
+                                    masterEnabled = true,
+                                    onStartListening = {},
+                                    onStopListening = {},
+                                    onDismissError = {},
+                                    onCompleteAlert = { id ->
+                                        lifecycleScope.launch {
+                                            app.repository.completeReminder(id)
+                                            finish()
+                                        }
+                                    },
+                                    onTerminateAlert = { id ->
+                                        lifecycleScope.launch {
+                                            app.repository.terminateReminder(id)
+                                            finish()
+                                        }
+                                    }
+                                )
+                            } else {
+                                Text(
+                                    text = "NO ACTIVE ALERTS PENDING.",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = NovaColors.Muted
+                                )
+                                if (targetId <= 0L) {
+                                    finish()
+                                }
                             }
                         }
                     }

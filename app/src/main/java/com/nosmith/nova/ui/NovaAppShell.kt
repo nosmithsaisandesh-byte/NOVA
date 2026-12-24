@@ -40,7 +40,9 @@ import com.nosmith.nova.haptics.NovaHapticsEngine
 import com.nosmith.nova.notification.NovaTtsVoiceOption
 import com.nosmith.nova.notification.NovaVoiceAudit
 import com.nosmith.nova.notification.NovaVoiceProfile
+import com.nosmith.nova.ui.components.NovaLogo
 import com.nosmith.nova.ui.components.NovaMorphingTabBar
+import com.nosmith.nova.ui.components.NovaPixelNetworkBackground
 import com.nosmith.nova.ui.components.NovaStatusTag
 import com.nosmith.nova.ui.components.NovaToastMessage
 import com.nosmith.nova.ui.components.NovaToastStack
@@ -48,6 +50,7 @@ import com.nosmith.nova.ui.dashboard.NovaDashboardScreen
 import com.nosmith.nova.ui.overlay.FloatingVoiceHud
 import com.nosmith.nova.ui.overlay.SideEntryAlertPopup
 import com.nosmith.nova.ui.screens.NovaCreateScreen
+import com.nosmith.nova.ui.screens.NovaCreatorScreen
 import com.nosmith.nova.ui.screens.NovaSettingsScreen
 import com.nosmith.nova.ui.theme.NovaColors
 import com.nosmith.nova.ui.theme.NovaMotion
@@ -72,7 +75,9 @@ fun NovaAppShell(
     wakeWordEnabled: Boolean,
     ttsEnabled: Boolean,
     sfxEnabled: Boolean,
+    sfxVolume: Float,
     hapticsEnabled: Boolean,
+    hapticIntensity: Float,
     reducedMotion: Boolean,
     ttsVoiceProfile: NovaVoiceProfile,
     ttsSpeechRate: Float,
@@ -86,7 +91,9 @@ fun NovaAppShell(
     onToggleWakeWord: (Boolean) -> Unit,
     onToggleTts: (Boolean) -> Unit,
     onToggleSfx: (Boolean) -> Unit,
+    onSelectSfxVolume: (Float) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
+    onSelectHapticIntensity: (Float) -> Unit,
     onToggleReducedMotion: (Boolean) -> Unit,
     onSelectVoiceProfile: (NovaVoiceProfile) -> Unit,
     onSelectSpeechRate: (Float) -> Unit,
@@ -116,183 +123,211 @@ fun NovaAppShell(
         (context.applicationContext as? NovaApplication)?.haptics ?: NovaHapticsEngine(context)
     }
 
-    // 0 = HUD (Dashboard), 1 = + ARM (Create), 2 = SYS (Settings)
+    // 0 = HUD (Dashboard), 1 = + ARM (Create), 2 = SYS (Settings), 3 = CREATOR
     var selectedTab by remember { mutableIntStateOf(0) }
+    var showCreatorPage by remember { mutableStateOf(false) }
     var sidePopupDismissedId by remember { mutableIntStateOf(-1) }
     val tabs = remember { listOf("HUD", "+ ARM", "SYS") }
     val completedCount = remember(reminders) { reminders.count { it.isCompleted } }
 
-    Scaffold(
-        containerColor = NovaColors.TrueBlack,
-        topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(NovaColors.TrueBlack)
-                    .statusBarsPadding()
-                    .border(1.dp, NovaColors.BorderDim)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "NOVA // NOSMITH.EXE",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = NovaColors.White
-                    )
-                    Text(
-                        text = "6.0 • TACTICAL REMINDER INSTRUMENT",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NovaColors.SignalRed
+    Box(modifier = Modifier.fillMaxSize().background(NovaColors.TrueBlack)) {
+        NovaPixelNetworkBackground()
+
+        Scaffold(
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            topBar = {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(NovaColors.TrueBlack.copy(alpha = 0.88f))
+                        .statusBarsPadding()
+                        .border(1.dp, NovaColors.BorderDim)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    NovaLogo(size = 28.dp, animateEntrance = true)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable {
+                                haptics.pulseButton()
+                                showCreatorPage = !showCreatorPage
+                            }
+                    ) {
+                        Text(
+                            text = "NOVA // NOSMITH.EXE",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = NovaColors.White
+                        )
+                        Text(
+                            text = "6.0 • TACTICAL REMINDER INSTRUMENT",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NovaColors.SignalRed
+                        )
+                    }
+                    LiveTelemetryClock()
+                    Spacer(modifier = Modifier.width(8.dp))
+                    NovaStatusTag(
+                        label = if (masterEnabled) "ARMED" else "OFF",
+                        active = masterEnabled,
+                        modifier = Modifier.clickable {
+                            haptics.pulseButtonPress()
+                            onToggleMaster(!masterEnabled)
+                        }
                     )
                 }
-                LiveTelemetryClock()
-                Spacer(modifier = Modifier.width(8.dp))
-                NovaStatusTag(
-                    label = if (masterEnabled) "ARMED" else "OFF",
-                    active = masterEnabled,
-                    modifier = Modifier.clickable {
-                        haptics.pulseButtonPress()
-                        onToggleMaster(!masterEnabled)
-                    }
+            },
+            bottomBar = {
+                NovaMorphingTabBar(
+                    labels = tabs,
+                    selectedIndex = selectedTab,
+                    isMicActive = isVoiceOverlayVisible,
+                    onSelect = { index ->
+                        showCreatorPage = false
+                        selectedTab = index
+                    },
+                    onMicTap = {
+                        if (isVoiceOverlayVisible) {
+                            onDismissVoiceOverlay()
+                        } else {
+                            onStartVoice()
+                        }
+                    },
+                    haptics = haptics,
+                    modifier = Modifier.navigationBarsPadding()
                 )
             }
-        },
-        bottomBar = {
-            NovaMorphingTabBar(
-                labels = tabs,
-                selectedIndex = selectedTab,
-                isMicActive = isVoiceOverlayVisible,
-                onSelect = { index -> selectedTab = index },
-                onMicTap = {
-                    if (isVoiceOverlayVisible) {
-                        onDismissVoiceOverlay()
-                    } else {
-                        onStartVoice()
-                    }
-                },
-                haptics = haptics,
-                modifier = Modifier.navigationBarsPadding()
-            )
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .background(NovaColors.TrueBlack)
-        ) {
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = {
-                    val dir = if (targetState > initialState) 1 else -1
-                    (fadeIn(NovaMotion.fastTween()) + slideInHorizontally(
-                        initialOffsetX = { dir * (it / 4) },
-                        animationSpec = NovaMotion.snappySpring()
-                    )) togetherWith (fadeOut(NovaMotion.fastTween(120)) + slideOutHorizontally(
-                        targetOffsetX = { -dir * (it / 4) },
-                        animationSpec = NovaMotion.fastTween(120)
-                    ))
-                },
-                label = "nova_screen_transition"
-            ) { tab ->
-                when (tab) {
-                    0 -> NovaDashboardScreen(
-                        reminders = reminders,
-                        activeAlert = activeAlert,
-                        speechState = speechState,
-                        masterEnabled = masterEnabled,
-                        onStartVoice = onStartVoice,
-                        onStopVoice = onStopVoice,
-                        onDismissVoiceError = onDismissVoiceOverlay,
-                        onNavigateToCreate = { selectedTab = 1 },
-                        onUpdateReminder = onUpdateReminder,
-                        onToggleReminder = onToggleReminder,
-                        onCompleteReminder = onCompleteReminder,
-                        onTerminateReminder = onTerminateReminder,
-                        onDeleteReminder = onDeleteReminder
-                    )
-
-                    1 -> NovaCreateScreen(
-                        onCreateReminder = { title, millis ->
-                            val ok = onCreateManual(title, millis)
-                            if (ok) {
-                                selectedTab = 0
-                            }
-                            ok
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (showCreatorPage) {
+                    NovaCreatorScreen(onBack = { showCreatorPage = false })
+                } else {
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = {
+                            val dir = if (targetState > initialState) 1 else -1
+                            (fadeIn(NovaMotion.fastTween()) + slideInHorizontally(
+                                initialOffsetX = { dir * (it / 4) },
+                                animationSpec = NovaMotion.snappySpring()
+                            )) togetherWith (fadeOut(NovaMotion.fastTween(120)) + slideOutHorizontally(
+                                targetOffsetX = { -dir * (it / 4) },
+                                animationSpec = NovaMotion.fastTween(120)
+                            ))
                         },
-                        onCancel = { selectedTab = 0 }
-                    )
+                        label = "nova_screen_transition"
+                    ) { tab ->
+                        when (tab) {
+                            0 -> NovaDashboardScreen(
+                                reminders = reminders,
+                                activeAlert = activeAlert,
+                                speechState = speechState,
+                                masterEnabled = masterEnabled,
+                                onStartVoice = onStartVoice,
+                                onStopVoice = onStopVoice,
+                                onDismissVoiceError = onDismissVoiceOverlay,
+                                onNavigateToCreate = { selectedTab = 1 },
+                                onUpdateReminder = onUpdateReminder,
+                                onToggleReminder = onToggleReminder,
+                                onCompleteReminder = onCompleteReminder,
+                                onTerminateReminder = onTerminateReminder,
+                                onDeleteReminder = onDeleteReminder
+                            )
 
-                    2 -> NovaSettingsScreen(
-                        masterEnabled = masterEnabled,
-                        wakeWordEnabled = wakeWordEnabled,
-                        ttsEnabled = ttsEnabled,
-                        sfxEnabled = sfxEnabled,
-                        hapticsEnabled = hapticsEnabled,
-                        reducedMotion = reducedMotion,
-                        ttsVoiceProfile = ttsVoiceProfile,
-                        ttsSpeechRate = ttsSpeechRate,
-                        ttsPitch = ttsPitch,
-                        ttsVoiceName = ttsVoiceName,
-                        availableVoices = availableVoices,
-                        voiceAudit = voiceAudit,
-                        exactAlarmGranted = exactAlarmGranted,
-                        overlayGranted = overlayGranted,
-                        completedCount = completedCount,
-                        onToggleMaster = onToggleMaster,
-                        onToggleWakeWord = onToggleWakeWord,
-                        onToggleTts = onToggleTts,
-                        onToggleSfx = onToggleSfx,
-                        onToggleHaptics = onToggleHaptics,
-                        onToggleReducedMotion = onToggleReducedMotion,
-                        onSelectVoiceProfile = onSelectVoiceProfile,
-                        onSelectSpeechRate = onSelectSpeechRate,
-                        onSelectPitch = onSelectPitch,
-                        onSelectVoice = onSelectVoice,
-                        onTestVoice = onTestVoice,
-                        onOpenTtsSettings = onOpenTtsSettings,
-                        onOpenOverlaySettings = onOpenOverlaySettings,
-                        onOpenExactAlarmSettings = onOpenExactAlarmSettings,
-                        onOpenAssistantSettings = onOpenAssistantSettings,
-                        onOpenAppInfoSettings = onOpenAppInfoSettings,
-                        onClearCompleted = onClearCompleted
-                    )
+                            1 -> NovaCreateScreen(
+                                onCreateReminder = { title, millis ->
+                                    val ok = onCreateManual(title, millis)
+                                    if (ok) {
+                                        selectedTab = 0
+                                    }
+                                    ok
+                                },
+                                onCancel = { selectedTab = 0 }
+                            )
+
+                            2 -> NovaSettingsScreen(
+                                masterEnabled = masterEnabled,
+                                wakeWordEnabled = wakeWordEnabled,
+                                ttsEnabled = ttsEnabled,
+                                sfxEnabled = sfxEnabled,
+                                sfxVolume = sfxVolume,
+                                hapticsEnabled = hapticsEnabled,
+                                hapticIntensity = hapticIntensity,
+                                reducedMotion = reducedMotion,
+                                ttsVoiceProfile = ttsVoiceProfile,
+                                ttsSpeechRate = ttsSpeechRate,
+                                ttsPitch = ttsPitch,
+                                ttsVoiceName = ttsVoiceName,
+                                availableVoices = availableVoices,
+                                voiceAudit = voiceAudit,
+                                exactAlarmGranted = exactAlarmGranted,
+                                overlayGranted = overlayGranted,
+                                completedCount = completedCount,
+                                onToggleMaster = onToggleMaster,
+                                onToggleWakeWord = onToggleWakeWord,
+                                onToggleTts = onToggleTts,
+                                onToggleSfx = onToggleSfx,
+                                onSelectSfxVolume = onSelectSfxVolume,
+                                onToggleHaptics = onToggleHaptics,
+                                onSelectHapticIntensity = onSelectHapticIntensity,
+                                onToggleReducedMotion = onToggleReducedMotion,
+                                onSelectVoiceProfile = onSelectVoiceProfile,
+                                onSelectSpeechRate = onSelectSpeechRate,
+                                onSelectPitch = onSelectPitch,
+                                onSelectVoice = onSelectVoice,
+                                onTestVoice = onTestVoice,
+                                onOpenTtsSettings = onOpenTtsSettings,
+                                onOpenOverlaySettings = onOpenOverlaySettings,
+                                onOpenExactAlarmSettings = onOpenExactAlarmSettings,
+                                onOpenAssistantSettings = onOpenAssistantSettings,
+                                onOpenAppInfoSettings = onOpenAppInfoSettings,
+                                onOpenCreatorPage = { showCreatorPage = true },
+                                onClearCompleted = onClearCompleted
+                            )
+                        }
+                    }
                 }
+
+                FloatingVoiceHud(
+                    visible = isVoiceOverlayVisible,
+                    speechState = speechState,
+                    pendingCommand = pendingVoiceCommand,
+                    clarificationPrompt = voiceClarification,
+                    extractedTaskHint = extractedTaskHint,
+                    isConfirmed = isVoiceConfirmed,
+                    onConfirmCommand = onConfirmVoiceCommand,
+                    onRetry = onStartVoice,
+                    onDismiss = onDismissVoiceOverlay,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                )
+
+                NovaToastStack(
+                    toasts = toasts,
+                    onDismiss = onDismissToast,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(14.dp)
+                )
+
+                SideEntryAlertPopup(
+                    reminder = activeAlert,
+                    visible = activeAlert != null && selectedTab != 0 && sidePopupDismissedId != activeAlert.id.toInt(),
+                    onOpenAlert = {
+                        showCreatorPage = false
+                        selectedTab = 0
+                    },
+                    onDismiss = { activeAlert?.let { sidePopupDismissedId = it.id.toInt() } },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 12.dp, end = 8.dp)
+                )
             }
-
-            FloatingVoiceHud(
-                visible = isVoiceOverlayVisible,
-                speechState = speechState,
-                pendingCommand = pendingVoiceCommand,
-                clarificationPrompt = voiceClarification,
-                extractedTaskHint = extractedTaskHint,
-                isConfirmed = isVoiceConfirmed,
-                onConfirmCommand = onConfirmVoiceCommand,
-                onRetry = onStartVoice,
-                onDismiss = onDismissVoiceOverlay,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-            )
-
-            NovaToastStack(
-                toasts = toasts,
-                onDismiss = onDismissToast,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(14.dp)
-            )
-
-            SideEntryAlertPopup(
-                reminder = activeAlert,
-                visible = activeAlert != null && selectedTab != 0 && sidePopupDismissedId != activeAlert.id.toInt(),
-                onOpenAlert = { selectedTab = 0 },
-                onDismiss = { activeAlert?.let { sidePopupDismissedId = it.id.toInt() } },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 12.dp, end = 8.dp)
-            )
         }
     }
 }

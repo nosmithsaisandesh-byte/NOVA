@@ -44,7 +44,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     val wakeWordEnabled: StateFlow<Boolean> = preferences.wakeWordEnabled
     val ttsEnabled: StateFlow<Boolean> = preferences.ttsEnabled
     val sfxEnabled: StateFlow<Boolean> = preferences.sfxEnabled
+    val sfxVolume: StateFlow<Float> = preferences.sfxVolume
     val hapticsEnabled: StateFlow<Boolean> = preferences.hapticsEnabled
+    val hapticIntensity: StateFlow<Float> = preferences.hapticIntensity
     val reducedMotion: StateFlow<Boolean> = preferences.reducedMotion
     val ttsVoiceProfile: StateFlow<NovaVoiceProfile> = preferences.ttsVoiceProfile
     val ttsSpeechRate: StateFlow<Float> = preferences.ttsSpeechRate
@@ -296,9 +298,17 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         preferences.setSfxEnabled(enabled)
     }
 
+    fun setSfxVolume(volume: Float) {
+        preferences.setSfxVolume(volume)
+    }
+
     fun setHapticsEnabled(enabled: Boolean) {
         preferences.setHapticsEnabled(enabled)
         if (enabled) haptics.pulseSwitchOn()
+    }
+
+    fun setHapticIntensity(intensity: Float) {
+        preferences.setHapticIntensity(intensity)
     }
 
     fun setReducedMotion(enabled: Boolean) {
