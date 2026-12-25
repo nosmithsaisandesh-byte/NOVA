@@ -189,6 +189,16 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         lastTranscriptAt = nowMs
 
         val now = ZonedDateTime.now(ZoneId.systemDefault())
+        // Primary on-device ONNX NLU inference (Intent + BIO Slot Tagging)
+        val onnxPrediction = app.onnxNlu.predict(transcript)
+        if (onnxPrediction != null) {
+            android.util.Log.i(
+                "NovaOnnxNlu",
+                "intent=${onnxPrediction.intent}(${"%.2f".format(onnxPrediction.intentConfidence)}) " +
+                    "task='${onnxPrediction.extractedTask}' time='${onnxPrediction.extractedTime}' " +
+                    "latency=${"%.2f".format(onnxPrediction.inferenceLatencyMs)}ms"
+            )
+        }
         val turn = NovaIntelligenceEngine.interpret(
             rawText = transcript,
             now = now,
@@ -196,7 +206,17 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
             nowMillis = nowMs
         )
         conversationContext = turn.updatedContext
-        val interp = turn.interpretation
+        // If ONNX extracted a clean task where deterministic fallback missed it, enrich safely
+        val rawInterp = turn.interpretation
+        val interp = if (rawInterp.cleanTaskTitle.isNullOrBlank() &&
+            onnxPrediction != null &&
+            onnxPrediction.intentConfidence >= 0.65f &&
+            !onnxPrediction.extractedTask.isNullOrBlank()
+        ) {
+            rawInterp.copy(cleanTaskTitle = onnxPrediction.extractedTask)
+        } else {
+            rawInterp
+        }
 
         when (interp.intent) {
             NovaIntent.WAKE_ONLY -> {

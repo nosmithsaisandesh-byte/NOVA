@@ -38,6 +38,9 @@ enum class MissingField {
 data class InterpretedReminderRequest(
     val rawRequest: String,
     val normalizedTranscript: String = "",
+    val wakePhrase: String? = null,
+    val commandPrefix: String? = null,
+    val framingPronouns: List<String> = emptyList(),
     val intent: NovaIntent,
     val cleanTaskTitle: String? = null,
     val scheduledDate: LocalDate? = null,
@@ -190,6 +193,8 @@ object NovaIntelligenceEngine {
             )
         }
 
+        val wakeMatch = WAKE_PREFIX_REGEX.find(trimmed)
+        val extractedWake = wakeMatch?.value?.trim()?.ifEmpty { null }
         val withoutWake = trimmed.replace(WAKE_PREFIX_REGEX, "").trim()
         val validContext = activeContext?.takeUnless { it.isExpired(nowMillis) }
 
@@ -261,8 +266,18 @@ object NovaIntelligenceEngine {
         }
 
         return parseNewReminder(rawText, withoutWake, now, nowMillis).let { res ->
+            val cmdMatch = COMMAND_INTENT_REGEX.find(withoutWake)
+            val extractedPrefix = cmdMatch?.value?.trim()?.ifEmpty { null }
+            val framingPronouns = extractedPrefix
+                ?.let { Regex("""\b(i|me|you|my)\b""", RegexOption.IGNORE_CASE).findAll(it).map { m -> m.value.lowercase(Locale.ROOT) }.toList() }
+                .orEmpty()
             res.copy(
-                interpretation = res.interpretation.copy(normalizedTranscript = withoutWake)
+                interpretation = res.interpretation.copy(
+                    normalizedTranscript = withoutWake,
+                    wakePhrase = extractedWake,
+                    commandPrefix = extractedPrefix,
+                    framingPronouns = framingPronouns
+                )
             )
         }
     }

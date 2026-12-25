@@ -100,9 +100,11 @@ class NovaAnnouncer(
     }
 
     fun announceReminder(taskTitle: String, onFinished: (() -> Unit)? = null) {
-        val spokenBody = formatSpokenReminder(taskTitle)
-        val phrase = "Reminder. $spokenBody."
-        speakText(phrase, onFinished)
+        val perspective = com.nosmith.nova.domain.intelligence.NovaOnnxNluEngine.buildPerspectiveTexts(
+            originalTranscript = taskTitle,
+            storedTask = taskTitle
+        )
+        speakText(perspective.alarmAnnouncement, onFinished)
     }
 
     fun speakResponse(response: String, onFinished: (() -> Unit)? = null) {
@@ -128,12 +130,7 @@ class NovaAnnouncer(
     }
 
     private fun formatSpokenReminder(rawTitle: String): String {
-        var clean = rawTitle.trim().trimEnd('.', '!', '?')
-        clean = clean.replace(
-            Regex("""^\s*(?:hey\s+|ok\s+|hi\s+)?(?:nova|innova)[\s,.:;-]*(?:(?:set|create|add)\s+(?:a\s+)?rem[ia]nd(?:er|ert)?|remind\s+me)?(?:\s+(?:to|for|about))?\s*""", RegexOption.IGNORE_CASE),
-            ""
-        ).trim()
-        if (clean.isEmpty()) clean = rawTitle.trim().trimEnd('.', '!', '?')
+        val clean = rawTitle.trim().trimEnd('.', '!', '?')
         return clean
     }
 
