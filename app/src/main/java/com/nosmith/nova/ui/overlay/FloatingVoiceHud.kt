@@ -88,6 +88,17 @@ fun FloatingVoiceHud(
         label = "ring_angle"
     )
 
+    val isListening = speechState is SpeechState.Listening
+    val pulseScale by scanTransition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(700, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "hud_pulse"
+    )
+
     AnimatedVisibility(
         visible = visible,
         enter = NovaMotion.overlayEnter(reducedMotion),
@@ -96,19 +107,56 @@ fun FloatingVoiceHud(
     ) {
         NovaHudFrame(
             borderColor = NovaColors.SignalRed,
-            containerColor = Color(0xDC050505),
+            containerColor = Color(0xEA050505),
             showScanlines = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .drawWithContent {
                     drawContent()
-                    if (!reducedMotion && speechState is SpeechState.Listening) {
-                        val y = size.height * scanProgress
+                    val w = size.width
+                    val h = size.height
+                    // Cyberpunk corner targeting brackets
+                    val bLen = 18.dp.toPx()
+                    val bStroke = 2.4.dp.toPx()
+                    drawLine(NovaColors.White, Offset(0f, 0f), Offset(bLen, 0f), bStroke)
+                    drawLine(NovaColors.White, Offset(0f, 0f), Offset(0f, bLen), bStroke)
+                    drawLine(NovaColors.White, Offset(w, 0f), Offset(w - bLen, 0f), bStroke)
+                    drawLine(NovaColors.White, Offset(w, 0f), Offset(w, bLen), bStroke)
+                    drawLine(NovaColors.White, Offset(0f, h), Offset(bLen, h), bStroke)
+                    drawLine(NovaColors.White, Offset(0f, h), Offset(0f, h - bLen), bStroke)
+                    drawLine(NovaColors.White, Offset(w, h), Offset(w - bLen, h), bStroke)
+                    drawLine(NovaColors.White, Offset(w, h), Offset(w, h - bLen), bStroke)
+
+                    if (!reducedMotion && isListening) {
+                        // Expanding outer geometric perimeter & travelling red signal lines
+                        val y = h * scanProgress
                         drawLine(
-                            color = NovaColors.SignalRed.copy(alpha = 0.35f),
+                            color = NovaColors.SignalRed.copy(alpha = 0.48f),
                             start = Offset(0f, y),
-                            end = Offset(size.width, y),
-                            strokeWidth = 1.5.dp.toPx()
+                            end = Offset(w, y),
+                            strokeWidth = 1.6.dp.toPx()
+                        )
+                        val sigX = w * scanProgress
+                        val segW = w * 0.24f
+                        drawLine(
+                            color = NovaColors.SignalRed,
+                            start = Offset((sigX - segW).coerceAtLeast(0f), 1.dp.toPx()),
+                            end = Offset(sigX.coerceAtMost(w), 1.dp.toPx()),
+                            strokeWidth = 2.8.dp.toPx()
+                        )
+                        drawLine(
+                            color = NovaColors.SignalRed,
+                            start = Offset((w - sigX).coerceAtLeast(0f), h - 1.dp.toPx()),
+                            end = Offset((w - sigX + segW).coerceAtMost(w), h - 1.dp.toPx()),
+                            strokeWidth = 2.8.dp.toPx()
+                        )
+                        // Outer pulsing geometric aura border
+                        val pad = 4.dp.toPx() * pulseScale
+                        drawRect(
+                            color = NovaColors.SignalRed.copy(alpha = 0.45f),
+                            topLeft = Offset(-pad, -pad),
+                            size = androidx.compose.ui.geometry.Size(w + pad * 2f, h + pad * 2f),
+                            style = Stroke(width = 1.dp.toPx())
                         )
                     }
                 }

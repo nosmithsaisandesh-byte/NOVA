@@ -90,6 +90,11 @@ class NovaIntelligenceEngineTest {
         assertEquals("Prepare for tomorrow's meeting", poss.cleanTaskTitle)
         assertEquals(fixedNow.toLocalDate(), poss.scheduledDate)
         assertEquals(18, poss.scheduledTime?.hour)
+
+        val books = NovaIntelligenceEngine.interpret("Remind me to carry my books at 8 PM.", fixedNow).interpretation
+        assertTrue(books.isComplete)
+        assertEquals("Carry my books", books.cleanTaskTitle)
+        assertEquals(20, books.scheduledTime?.hour)
     }
 
     @Test

@@ -134,11 +134,15 @@ class NovaAnnouncer(
             ""
         ).trim()
         if (clean.isEmpty()) clean = rawTitle.trim().trimEnd('.', '!', '?')
+        // Convert first-person phrasing ("Carry my books") to natural second-person ("Carry your books")
+        clean = clean
+            .replace(Regex("""\bmy\b""", RegexOption.IGNORE_CASE), "your")
+            .replace(Regex("""\bmine\b""", RegexOption.IGNORE_CASE), "yours")
         val lower = clean.lowercase(Locale.ROOT)
         return when {
-            lower == "chores" || lower == "my chores" || lower == "the chores" ->
+            lower == "chores" || lower == "your chores" || lower == "the chores" ->
                 "Do your chores"
-            lower == "deployment" || lower == "the deployment" || lower == "my deployment" ->
+            lower == "deployment" || lower == "your deployment" || lower == "the deployment" ->
                 "Deployment status pending"
             lower == "business meeting" || lower == "attend business meeting" ->
                 "Attend your business meeting"

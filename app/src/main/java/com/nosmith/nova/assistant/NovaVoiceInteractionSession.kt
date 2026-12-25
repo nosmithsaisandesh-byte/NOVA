@@ -28,9 +28,10 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.nosmith.nova.NovaApplication
 import com.nosmith.nova.audio.NovaSoundEffect
+import com.nosmith.nova.domain.intelligence.NovaIntelligenceEngine
+import com.nosmith.nova.domain.intelligence.NovaIntent
+import com.nosmith.nova.domain.intelligence.VoiceConversationContext
 import com.nosmith.nova.domain.model.ParsedVoiceCommand
-import com.nosmith.nova.domain.parser.VoiceCommandParser
-import com.nosmith.nova.domain.parser.VoiceParseOutcome
 import com.nosmith.nova.ui.hud.AlertHud
 import com.nosmith.nova.ui.overlay.FloatingVoiceHud
 import com.nosmith.nova.ui.theme.NovaTheme
@@ -64,6 +65,7 @@ class NovaVoiceInteractionSession(context: Context) :
     private var isConfirmed by mutableStateOf(false)
     private var lastTranscript = ""
     private var lastTranscriptAt = 0L
+    private var conversationContext: VoiceConversationContext? = null
 
     override val lifecycle: Lifecycle
         get() = lifecycleRegistry
@@ -89,8 +91,17 @@ class NovaVoiceInteractionSession(context: Context) :
                     lastTranscriptAt = nowMs
 
                     val now = ZonedDateTime.now(ZoneId.systemDefault())
-                    when (val outcome = VoiceCommandParser.parseOutcome(state.text, now)) {
-                        VoiceParseOutcome.WakeOnly -> {
+                    val turn = NovaIntelligenceEngine.interpret(
+                        rawText = state.text,
+                        now = now,
+                        activeContext = conversationContext,
+                        nowMillis = nowMs
+                    )
+                    conversationContext = turn.updatedContext
+                    val interp = turn.interpretation
+
+                    when (interp.intent) {
+                        NovaIntent.WAKE_ONLY -> {
                             app.soundEngine.play(NovaSoundEffect.LISTENING)
                             clarificationPrompt = null
                             extractedTaskHint = null
@@ -98,21 +109,35 @@ class NovaVoiceInteractionSession(context: Context) :
                             speechEngine.startListening()
                         }
 
-                        is VoiceParseOutcome.NeedsClarification -> {
-                            app.haptics.pulseError()
-                            clarificationPrompt = outcome.reason
-                            extractedTaskHint = outcome.extractedTask
-                            pendingCommand = null
-                            isConfirmed = false
+                        NovaIntent.CANCEL_PENDING -> {
+                            app.soundEngine.play(NovaSoundEffect.CANCEL)
+                            if (app.preferences.isTtsEnabled()) app.announcer.speakResponse("Cancelled.")
+                            finish()
                         }
 
-                        is VoiceParseOutcome.Parsed -> {
-                            app.soundEngine.play(NovaSoundEffect.COMMAND_RECOGNIZED)
-                            app.haptics.pulseButtonPress()
-                            pendingCommand = outcome.command
-                            clarificationPrompt = null
-                            extractedTaskHint = null
-                            isConfirmed = false
+                        else -> {
+                            if (interp.isComplete && interp.cleanTaskTitle != null && interp.scheduledDateTime != null) {
+                                app.soundEngine.play(NovaSoundEffect.COMMAND_RECOGNIZED)
+                                app.haptics.pulseButtonPress()
+                                pendingCommand = ParsedVoiceCommand(
+                                    rawText = state.text,
+                                    taskTitle = interp.cleanTaskTitle,
+                                    scheduledDateTime = interp.scheduledDateTime,
+                                    isRelativeDuration = false,
+                                    isTimeAmbiguous = false
+                                )
+                                clarificationPrompt = null
+                                extractedTaskHint = null
+                                isConfirmed = false
+                                if (app.preferences.isTtsEnabled()) app.announcer.speakResponse(interp.spokenResponse)
+                            } else {
+                                app.haptics.pulseError()
+                                clarificationPrompt = interp.spokenResponse
+                                extractedTaskHint = interp.cleanTaskTitle
+                                pendingCommand = null
+                                isConfirmed = false
+                                if (app.preferences.isTtsEnabled()) app.announcer.speakResponse(interp.spokenResponse)
+                            }
                         }
                     }
                 }

@@ -143,12 +143,12 @@ fun NovaLogo(
 }
 
 /**
- * True Geometry-Glitch Morphing Boot Sequence (ZERO fade-in / ZERO fade-out):
- *  - Stage 1 (0.00-0.44): Sharp 100%-opaque vector geometry (orbital ring, N blades, HUD brackets)
- *    constructs and morphs from thin laser lines into solid angular shards.
- *  - Stage 2 (0.44-0.80): 12 horizontal clip-band slices of the supplied NOVA NØVA logo snap
- *    into place in glitch order with horizontal displacement & chromatic RGB/crimson echoes.
- *  - Stage 3 (0.80-1.00): Hard glitch lock-in + geometric shutter wipe into the dashboard.
+ * Particle-to-Shape Morphing + Glitch Decoder Boot Sequence (ZERO fade-in / ZERO fade-out):
+ *  - Stage 1 (0.00-0.48): 72 glowing crimson/white particles swarm in orbital trajectories and
+ *    converge directly onto the exact N + orbital ring target geometry, morphing into solid blades.
+ *  - Stage 2 (0.48-0.84): Horizontal clip-band slices of the cleanly extracted supplied NOVA logo
+ *    snap into place with glitch displacement & chromatic RGB/white echoes while the title glitch-decodes.
+ *  - Stage 3 (0.84-1.00): Hard glitch lock-in + geometric vertical shutter wipe into the dashboard.
  */
 @Composable
 fun NovaBootSequence(
@@ -169,9 +169,40 @@ fun NovaBootSequence(
         timeline.snapTo(0f)
         timeline.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 2700, easing = LinearEasing)
+            animationSpec = tween(durationMillis = 2800, easing = LinearEasing)
         )
         onFinished()
+    }
+
+    // Precomputed particle swarm targets forming the N + tilted orbital ring
+    val particleTargets = remember {
+        val list = ArrayList<Offset>(72)
+        // Left pillar (18 points)
+        for (i in 0 until 18) {
+            val f = i / 17f
+            list.add(Offset(0.28f, 0.16f + f * 0.40f))
+        }
+        // Diagonal blade (20 points)
+        for (i in 0 until 20) {
+            val f = i / 19f
+            list.add(Offset(0.28f + f * 0.44f, 0.16f + f * 0.40f))
+        }
+        // Right pillar (18 points)
+        for (i in 0 until 18) {
+            val f = i / 17f
+            list.add(Offset(0.72f, 0.16f + f * 0.40f))
+        }
+        // Orbital ring (16 points)
+        for (i in 0 until 16) {
+            val angle = (i / 16.0) * Math.PI * 2.0
+            val rx = 0.42 * cos(angle)
+            val ry = 0.15 * sin(angle)
+            val rad = Math.toRadians(-34.0)
+            val tx = 0.50 + rx * cos(rad) - ry * sin(rad)
+            val ty = 0.36 + rx * sin(rad) + ry * cos(rad)
+            list.add(Offset(tx.toFloat(), ty.toFloat()))
+        }
+        list
     }
 
     AnimatedVisibility(
@@ -187,115 +218,103 @@ fun NovaBootSequence(
                 .background(NovaColors.TrueBlack),
             contentAlignment = Alignment.Center
         ) {
-            NovaPixelNetworkBackground()
-
             val t = timeline.value // 0f..1f
-            val geoP = (t / 0.44f).coerceIn(0f, 1f)
-            val morphP = ((t - 0.40f) / 0.38f).coerceIn(0f, 1f)
-            val isLockFlash = t in 0.80f..0.85f
+            val particleMorphP = (t / 0.48f).coerceIn(0f, 1f)
+            val smoothMorph = particleMorphP * particleMorphP * (3f - 2f * particleMorphP)
+            val sliceMorphP = ((t - 0.44f) / 0.38f).coerceIn(0f, 1f)
+            val isLockFlash = t in 0.82f..0.87f
             val sliceOrder = remember { intArrayOf(5, 2, 9, 0, 7, 11, 3, 8, 1, 6, 4, 10) }
+            val decodeStage = when {
+                t < 0.25f -> 0
+                t < 0.50f -> 1
+                t < 0.78f -> 2
+                else -> 3
+            }
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Box(
-                    modifier = Modifier.size(268.dp),
+                    modifier = Modifier.size(276.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    // Layer A: Pure solid-opacity geometric vector construction & morphing (NO fades!)
-                    if (morphP < 0.92f) {
+                    // Layer A: Particle-to-Shape Morphing into Geometric N (ZERO fades!)
+                    if (sliceMorphP < 0.90f) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val w = size.width
                             val h = size.height
                             val cx = w * 0.5f
-                            val cy = h * 0.43f
+                            val cy = h * 0.38f
 
-                            // 1. Expanding corner HUD brackets
-                            val bracketExpand = (geoP * 1.4f).coerceIn(0f, 1f)
-                            val bDist = w * 0.46f * bracketExpand
-                            val bLen = 16.dp.toPx()
+                            // Corner HUD brackets snapping outward
+                            val bDist = w * 0.47f * (particleMorphP * 1.3f).coerceIn(0f, 1f)
+                            val bLen = 15.dp.toPx()
                             val bStroke = 1.6.dp.toPx()
                             listOf(
-                                Offset(cx - bDist, cy - bDist) to Pair(Offset(bLen, 0f), Offset(0f, bLen)),
-                                Offset(cx + bDist, cy - bDist) to Pair(Offset(-bLen, 0f), Offset(0f, bLen)),
-                                Offset(cx - bDist, cy + bDist) to Pair(Offset(bLen, 0f), Offset(0f, -bLen)),
-                                Offset(cx + bDist, cy + bDist) to Pair(Offset(-bLen, 0f), Offset(0f, -bLen))
+                                Offset(cx - bDist, cy - bDist * 0.85f) to Pair(Offset(bLen, 0f), Offset(0f, bLen)),
+                                Offset(cx + bDist, cy - bDist * 0.85f) to Pair(Offset(-bLen, 0f), Offset(0f, bLen)),
+                                Offset(cx - bDist, cy + bDist * 0.85f) to Pair(Offset(bLen, 0f), Offset(0f, -bLen)),
+                                Offset(cx + bDist, cy + bDist * 0.85f) to Pair(Offset(-bLen, 0f), Offset(0f, -bLen))
                             ).forEach { (corner, dirs) ->
                                 drawLine(NovaColors.SignalRed, corner, corner + dirs.first, bStroke)
                                 drawLine(NovaColors.SignalRed, corner, corner + dirs.second, bStroke)
                             }
 
-                            // 2. Sweeping orbital ring (tilted ellipse matching supplied logo swoosh)
-                            val orbitSweep = ((geoP - 0.10f) / 0.55f).coerceIn(0f, 1f) * 360f
-                            if (orbitSweep > 0f) {
-                                rotate(degrees = -34f, pivot = Offset(cx, cy)) {
-                                    drawArc(
+                            // Particle swarm converging onto N + orbital ring vertices
+                            var prevPos: Offset? = null
+                            particleTargets.forEachIndexed { idx, target ->
+                                val seed = idx * 1.73f
+                                val startX = 0.5f + 0.44f * cos(seed + t * 5f)
+                                val startY = 0.42f + 0.40f * sin(seed * 1.3f - t * 4f)
+                                val px = (startX + (target.x - startX) * smoothMorph) * w
+                                val py = (startY + (target.y - startY) * smoothMorph) * h
+                                val curPos = Offset(px, py)
+
+                                if (prevPos != null && idx % 3 != 0) {
+                                    drawLine(
                                         color = NovaColors.SignalRed,
-                                        startAngle = -140f,
-                                        sweepAngle = orbitSweep,
-                                        useCenter = false,
-                                        topLeft = Offset(cx - w * 0.44f, cy - h * 0.16f),
-                                        size = androidx.compose.ui.geometry.Size(w * 0.88f, h * 0.32f),
-                                        style = Stroke(width = (1.5f + geoP * 2.5f).dp.toPx())
+                                        start = prevPos!!,
+                                        end = curPos,
+                                        strokeWidth = (0.8f + smoothMorph * 1.2f).dp.toPx()
                                     )
                                 }
-                            }
-
-                            // 3. Geometric N vector blades building vertex-by-vertex then morphing thick
-                            val leftP = (geoP * 2.6f).coerceIn(0f, 1f)
-                            val diagP = ((geoP - 0.25f) * 2.6f).coerceIn(0f, 1f)
-                            val rightP = ((geoP - 0.50f) * 2.4f).coerceIn(0f, 1f)
-                            val bladeWidth = (2.dp.toPx() + (geoP * geoP) * 16.dp.toPx())
-
-                            val xL = w * 0.28f
-                            val xR = w * 0.72f
-                            val yTop = h * 0.16f
-                            val yBot = h * 0.56f
-
-                            if (leftP > 0f) {
-                                val curTop = yBot - (yBot - yTop) * leftP
-                                drawLine(NovaColors.DeepRed, Offset(xL - 3f, yBot), Offset(xL - 3f, curTop), bladeWidth)
-                                drawLine(NovaColors.SignalRed, Offset(xL, yBot), Offset(xL, curTop), bladeWidth * 0.75f)
-                            }
-                            if (diagP > 0f) {
-                                val curX = xL + (xR - xL) * diagP
-                                val curY = yTop + (yBot - yTop) * diagP
-                                drawLine(NovaColors.White, Offset(xL + 2f, yTop - 2f), Offset(curX + 2f, curY - 2f), bladeWidth * 0.55f)
-                                drawLine(NovaColors.SignalRed, Offset(xL, yTop), Offset(curX, curY), bladeWidth * 0.85f)
-                            }
-                            if (rightP > 0f) {
-                                val curTop = yBot - (yBot - yTop) * rightP
-                                drawLine(NovaColors.SignalRed, Offset(xR, yBot), Offset(xR, curTop), bladeWidth * 0.85f)
-                            }
-
-                            // 4. Lower NØVA geometric lock bars snapping inward
-                            if (geoP > 0.65f) {
-                                val barP = ((geoP - 0.65f) / 0.35f).coerceIn(0f, 1f)
-                                val barW = w * 0.56f * barP
-                                drawLine(
-                                    color = NovaColors.SignalRed,
-                                    start = Offset(cx - barW / 2f, h * 0.70f),
-                                    end = Offset(cx + barW / 2f, h * 0.70f),
-                                    strokeWidth = 3.dp.toPx()
+                                drawCircle(
+                                    color = if (idx % 5 == 0) NovaColors.White else NovaColors.SignalRed,
+                                    radius = (2.8f - smoothMorph * 0.9f).dp.toPx(),
+                                    center = curPos
                                 )
+                                prevPos = curPos
+                            }
+
+                            // Once particles converge (> 55%), morph solid angular N blades out of the nodes
+                            if (particleMorphP > 0.55f) {
+                                val bladeP = ((particleMorphP - 0.55f) / 0.45f).coerceIn(0f, 1f)
+                                val bw = (2.dp.toPx() + bladeP * 15.dp.toPx())
+                                val xL = w * 0.28f
+                                val xR = w * 0.72f
+                                val yTop = h * 0.16f
+                                val yBot = h * 0.56f
+                                drawLine(NovaColors.SignalRed, Offset(xL, yBot), Offset(xL, yTop), bw)
+                                drawLine(NovaColors.White, Offset(xL + 2f, yTop), Offset(xR + 2f, yBot), bw * 0.45f)
+                                drawLine(NovaColors.SignalRed, Offset(xL, yTop), Offset(xR, yBot), bw * 0.9f)
+                                drawLine(NovaColors.SignalRed, Offset(xR, yBot), Offset(xR, yTop), bw)
                             }
                         }
                     }
 
-                    // Layer B: Hard 12-band horizontal glitch-slice morph into the exact supplied logo (ZERO fades!)
-                    if (morphP > 0f) {
-                        val activeSlices = (morphP * 12f).toInt().coerceIn(0, 12)
+                    // Layer B: Hard 12-band horizontal glitch-slice morph into clean supplied logo (ZERO fades!)
+                    if (sliceMorphP > 0f) {
+                        val activeSlices = (sliceMorphP * 12f).toInt().coerceIn(0, 12)
                         for (s in 0 until 12) {
                             val rank = sliceOrder.indexOf(s)
                             if (rank < activeSlices) {
-                                val sliceSettled = morphP > 0.86f || rank < activeSlices - 2
+                                val sliceSettled = sliceMorphP > 0.86f || rank < activeSlices - 2
                                 val jitterX = when {
                                     isLockFlash -> if (s % 2 == 0) 14f else -14f
                                     sliceSettled -> 0f
-                                    else -> if (s % 2 == 0) (1f - morphP) * 44f else -(1f - morphP) * 44f
+                                    else -> if (s % 2 == 0) (1f - sliceMorphP) * 44f else -(1f - sliceMorphP) * 44f
                                 }
-                                // Chromatic glitch slice echo on active transitioning bands
                                 if (!sliceSettled || isLockFlash) {
                                     Image(
                                         painter = painterResource(id = R.drawable.nova_supplied_full),
@@ -332,10 +351,17 @@ fun NovaBootSequence(
                     }
                 }
 
+                NovaTextDecoder(
+                    text = "N Ø V A // NOSMITH.EXE",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = NovaColors.White,
+                    decodeKey = decodeStage
+                )
+
                 Text(
                     text = when {
-                        t < 0.44f -> "CONSTRUCTING GEOMETRY..."
-                        t < 0.80f -> "MORPHING GLITCH MATRIX..."
+                        t < 0.48f -> "MORPHING PARTICLE MATRIX..."
+                        t < 0.84f -> "DECODING GLITCH SIGNAL..."
                         else -> "NOVA v1.0.0.1 // SYSTEM ONLINE"
                     },
                     style = MaterialTheme.typography.labelSmall,
