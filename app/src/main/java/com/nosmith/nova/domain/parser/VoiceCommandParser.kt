@@ -26,12 +26,12 @@ sealed interface VoiceParseOutcome {
 object VoiceCommandParser {
 
     private val WAKE_ONLY_REGEX = Regex(
-        pattern = """^\s*(?:hey\s+|ok\s+|okay\s+|hi\s+)?nova[\s,.:;!?]*$""",
+        pattern = """^\s*(?:(?:hey|ok|okay|hi)[\s,]+)?(?:nova|innova|in[\s-]+nova)[\s,.:;!?]*$""",
         options = setOf(RegexOption.IGNORE_CASE)
     )
 
     private val WAKE_PREFIX_REGEX = Regex(
-        pattern = """^\s*(?:hey\s+|ok\s+|okay\s+|hi\s+)?nova[\s,.:;-]*""",
+        pattern = """^\s*(?:(?:hey|ok|okay|hi)[\s,]+)?(?:nova|innova|in[\s-]+nova)[\s,.:;-]*""",
         options = setOf(RegexOption.IGNORE_CASE)
     )
 

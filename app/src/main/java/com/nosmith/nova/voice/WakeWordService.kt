@@ -36,7 +36,7 @@ class WakeWordService : Service() {
     private var isStopping = false
 
     private val strictNovaRegex = Regex(
-        pattern = """\b(?:hey\s+|ok\s+|okay\s+|hi\s+)?nova\b""",
+        pattern = """\b(?:(?:hey|ok|okay|hi)[\s,]+)?(?:nova|innova|in\s+nova)\b""",
         options = setOf(RegexOption.IGNORE_CASE)
     )
 

@@ -193,4 +193,56 @@ class NovaIntelligenceEngineTest {
         assertEquals(dataset.size, completionMatch)
         assertEquals(0, falseCreations)
     }
+
+    @Test
+    fun `verifies hotfix 2 wake normalization and zero command echoing`() {
+        val morningNow = ZonedDateTime.of(2026, 12, 25, 7, 0, 0, 0, istZone)
+
+        val cases = listOf(
+            "Hey Nova, set me a reminder about reviewing deployment at 7:30 AM.",
+            "Hey Nova, remind me to study at 6 PM.",
+            "Nova, remind me to submit my assignment tomorrow.",
+            "Hey Nova, set a reminder to call Anand sir.",
+            "Innova, set me a reminder to review deployment at 7:30 AM."
+        )
+
+        val results = cases.map { NovaIntelligenceEngine.interpret(it, morningNow).interpretation }
+        results.forEachIndexed { idx, r ->
+            println(
+                "HOTFIX2_CASE_${idx + 1}: raw='${r.rawRequest}' | norm='${r.normalizedTranscript}' | " +
+                    "task='${r.cleanTaskTitle}' | time='${r.scheduledTime}' | tts='${r.spokenResponse}' | complete=${r.isComplete}"
+            )
+        }
+
+        // Case 1
+        assertTrue(results[0].isComplete)
+        assertEquals("Reviewing deployment", results[0].cleanTaskTitle)
+        assertEquals(7, results[0].scheduledTime?.hour)
+        assertEquals(30, results[0].scheduledTime?.minute)
+        assertEquals("Reminder set for Reviewing deployment at 7:30 AM.", results[0].spokenResponse)
+
+        // Case 2
+        assertTrue(results[1].isComplete)
+        assertEquals("Study", results[1].cleanTaskTitle)
+        assertEquals(18, results[1].scheduledTime?.hour)
+        assertEquals("Reminder set for Study at 6 PM.", results[1].spokenResponse)
+
+        // Case 3
+        assertFalse(results[2].isComplete)
+        assertEquals("Submit my assignment", results[2].cleanTaskTitle)
+        assertTrue(MissingField.TIME in results[2].missingFields)
+
+        // Case 4
+        assertFalse(results[3].isComplete)
+        assertEquals("Call Anand sir", results[3].cleanTaskTitle)
+        assertTrue(MissingField.TIME in results[3].missingFields)
+
+        // Case 5 ("Innova" STT misrecognition normalized cleanly)
+        assertTrue(results[4].isComplete)
+        assertEquals("Review deployment", results[4].cleanTaskTitle)
+        assertEquals(7, results[4].scheduledTime?.hour)
+        assertEquals(30, results[4].scheduledTime?.minute)
+        assertEquals("Reminder set for Review deployment at 7:30 AM.", results[4].spokenResponse)
+        assertFalse(results[4].cleanTaskTitle!!.contains("Innova", ignoreCase = true))
+    }
 }

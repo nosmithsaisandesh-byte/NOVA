@@ -37,6 +37,7 @@ enum class MissingField {
 
 data class InterpretedReminderRequest(
     val rawRequest: String,
+    val normalizedTranscript: String = "",
     val intent: NovaIntent,
     val cleanTaskTitle: String? = null,
     val scheduledDate: LocalDate? = null,
@@ -81,11 +82,11 @@ data class IntelligenceTurnResult(
 object NovaIntelligenceEngine {
 
     private val WAKE_ONLY_REGEX = Regex(
-        """^\s*(?:hey\s+|ok\s+|okay\s+|hi\s+)?nova[\s,.:;!?]*$""",
+        """^\s*(?:(?:hey|ok|okay|hi)[\s,]+)?(?:nova|innova|in[\s-]+nova)[\s,.:;!?]*$""",
         RegexOption.IGNORE_CASE
     )
     private val WAKE_PREFIX_REGEX = Regex(
-        """^\s*(?:hey\s+|ok\s+|okay\s+|hi\s+)?nova[\s,.:;-]*""",
+        """^\s*(?:(?:hey|ok|okay|hi)[\s,]+)?(?:nova|innova|in[\s-]+nova)[\s,.:;-]*""",
         RegexOption.IGNORE_CASE
     )
     private val QUERY_TODAY_REGEX = Regex(
@@ -259,7 +260,11 @@ object NovaIntelligenceEngine {
             }
         }
 
-        return parseNewReminder(rawText, withoutWake, now, nowMillis)
+        return parseNewReminder(rawText, withoutWake, now, nowMillis).let { res ->
+            res.copy(
+                interpretation = res.interpretation.copy(normalizedTranscript = withoutWake)
+            )
+        }
     }
 
     private fun handleFollowUp(
