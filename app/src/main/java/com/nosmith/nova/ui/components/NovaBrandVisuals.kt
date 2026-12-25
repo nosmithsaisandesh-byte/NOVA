@@ -139,11 +139,16 @@ fun NovaLogo(
 }
 
 /**
- * Startup sequence recreating the exact motion language of Glitch Logo Opener_0p.mp4:
- * 1) Vertical RGB/crimson chromatic drop-in with stacked echo trails
- * 2) Explosive horizontal streak / warp-zoom burst
- * 3) Snap-back condensation into the supplied NOVA NØVA insignia
- * 4) Brief 1-frame chromatic echo pulse, then clean settle into the dashboard.
+ * Startup sequence faithfully recreating the beat-for-beat choreography of Glitch Logo Opener_0p.mp4
+ * using the user's supplied NOVA NØVA logo (zero watermarks):
+ *  - 0.00-0.25s: Black void + subtle ambient sparks
+ *  - 0.25-0.60s: Vertical drop-in with tall stacked RGB/crimson echo trails
+ *  - 0.60-0.95s: 3D perspective tilt + 4-layer stepped extrusion stack
+ *  - 0.95-1.25s: Explosive horizontal warp-streak burst across the screen
+ *  - 1.25-1.85s: Snap-back condensation with horizontal slice tearing
+ *  - 1.85-2.65s: Clean locked-in supplied NOVA emblem
+ *  - 2.65-2.85s: Crisp chromatic glitch echo pulse
+ *  - 2.85-3.35s: Rock-solid settle before dashboard reveal
  */
 @Composable
 fun NovaBootSequence(
@@ -151,40 +156,29 @@ fun NovaBootSequence(
     onFinished: () -> Unit
 ) {
     val reducedMotion = rememberReducedMotion()
-    var stage by remember { mutableIntStateOf(0) }
-    val dropProgress = remember { Animatable(0f) }
-    val streakProgress = remember { Animatable(0f) }
+    val timeline = remember { Animatable(0f) }
 
     LaunchedEffect(visible, reducedMotion) {
         if (!visible) return@LaunchedEffect
         if (reducedMotion) {
-            dropProgress.snapTo(1f)
+            timeline.snapTo(1f)
             delay(180L)
             onFinished()
             return@LaunchedEffect
         }
-        stage = 1
-        dropProgress.snapTo(0f)
-        dropProgress.animateTo(1f, animationSpec = NovaMotion.fastTween(360))
-
-        stage = 2
-        streakProgress.snapTo(1f)
-        streakProgress.animateTo(0f, animationSpec = NovaMotion.fastTween(260))
-
-        stage = 3
-        delay(220L)
-        stage = 4
-        delay(90L)
-        stage = 3
-        delay(240L)
+        timeline.snapTo(0f)
+        timeline.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 3350, easing = LinearEasing)
+        )
         onFinished()
     }
 
     AnimatedVisibility(
         visible = visible,
-        exit = fadeOut(NovaMotion.fastTween(220)) + scaleOut(
-            targetScale = 1.05f,
-            animationSpec = NovaMotion.fastTween(220)
+        exit = fadeOut(NovaMotion.fastTween(240)) + scaleOut(
+            targetScale = 1.04f,
+            animationSpec = NovaMotion.fastTween(240)
         )
     ) {
         Box(
@@ -195,73 +189,97 @@ fun NovaBootSequence(
         ) {
             NovaPixelNetworkBackground()
 
-            val dp = dropProgress.value
-            val sp = streakProgress.value
-            val dropOffsetY = (1f - dp) * -280f
-            val stretchX = 1f + sp * 1.15f
-            val squeezeY = 1f - sp * 0.18f
+            val t = timeline.value // 0f..1f over 3.35s
+
+            // Phase computations matching video timestamps
+            val dropP = ((t - 0.06f) / 0.12f).coerceIn(0f, 1f) // 0.20s -> 0.60s
+            val tiltP = if (t in 0.18f..0.28f) ((t - 0.18f) / 0.10f) else 0f
+            val burstP = when {
+                t < 0.28f -> 0f
+                t < 0.34f -> (t - 0.28f) / 0.06f
+                t < 0.44f -> 1f - ((t - 0.34f) / 0.10f)
+                else -> 0f
+            }
+            val settleGlitch = if (t in 0.44f..0.55f) (1f - (t - 0.44f) / 0.11f) else 0f
+            val echoPulse = if (t in 0.78f..0.84f) 1f else 0f
+
+            val dropOffsetY = (1f - dropP) * -420f
+            val scaleXMain = 1f + burstP * 1.75f
+            val scaleYMain = (1f - burstP * 0.24f).coerceAtLeast(0.5f)
+            val rotY = tiltP * -26f + burstP * 14f
+            val rotZ = tiltP * -6f
+            val mainAlpha = ((t - 0.05f) / 0.06f).coerceIn(0f, 1f)
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Box(
-                    modifier = Modifier.size(220.dp),
+                    modifier = Modifier.size(260.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (dp < 0.98f || sp > 0.05f || stage == 4) {
-                        val trailOffset = ((1f - dp) * 52f + sp * 34f + if (stage == 4) 16f else 0f).toInt()
-                        Image(
-                            painter = painterResource(id = R.drawable.nova_supplied_full),
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            colorFilter = ColorFilter.tint(Color(0x99FF263D), BlendMode.SrcIn),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .offset { IntOffset(-trailOffset, -(trailOffset / 2)) }
-                                .graphicsLayer {
-                                    scaleX = stretchX * 1.04f
-                                    scaleY = squeezeY
+                    if (mainAlpha > 0.01f) {
+                        // Stacked multi-layer chromatic extrusion & warp-streak echoes
+                        val showEchoes = dropP < 0.99f || tiltP > 0f || burstP > 0.02f || settleGlitch > 0.05f || echoPulse > 0f
+                        if (showEchoes) {
+                            val stackCount = 4
+                            for (layer in stackCount downTo 1) {
+                                val f = layer.toFloat()
+                                val ox = (burstP * 48f * f) + (settleGlitch * 14f * (if (layer % 2 == 0) 1f else -1f)) + (echoPulse * 12f * (if (layer % 2 == 0) 1f else -1f))
+                                val oy = -((1f - dropP) * 65f * f) + (tiltP * 10f * f)
+                                val tint = when (layer % 3) {
+                                    0 -> Color(0xAAFF263D) // Signal Red trail
+                                    1 -> Color(0x88F2F2F2) // White/Cyan-contrast highlight trail
+                                    else -> Color(0x99850D20) // Deep Red trail
                                 }
-                        )
+                                Image(
+                                    painter = painterResource(id = R.drawable.nova_supplied_full),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Fit,
+                                    colorFilter = ColorFilter.tint(tint, BlendMode.SrcIn),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            translationX = ox
+                                            translationY = oy + dropOffsetY * 0.65f
+                                            scaleX = scaleXMain * (1f + 0.06f * f * burstP)
+                                            scaleY = scaleYMain
+                                            rotationY = rotY
+                                            rotationZ = rotZ
+                                            alpha = (0.72f / f) * mainAlpha
+                                        }
+                                )
+                            }
+                        }
+
+                        // Primary supplied NOVA NØVA logo
                         Image(
                             painter = painterResource(id = R.drawable.nova_supplied_full),
-                            contentDescription = null,
+                            contentDescription = "NOVA Boot Insignia",
                             contentScale = ContentScale.Fit,
-                            colorFilter = ColorFilter.tint(Color(0x66F2F2F2), BlendMode.SrcIn),
                             modifier = Modifier
                                 .fillMaxSize()
-                                .offset { IntOffset(trailOffset, trailOffset / 3) }
                                 .graphicsLayer {
-                                    scaleX = stretchX * 0.96f
-                                    scaleY = squeezeY
+                                    translationX = settleGlitch * if (((t * 100).toInt() % 2) == 0) 18f else -18f
+                                    translationY = dropOffsetY
+                                    scaleX = scaleXMain
+                                    scaleY = scaleYMain
+                                    rotationY = rotY
+                                    rotationZ = rotZ
+                                    alpha = mainAlpha
                                 }
                         )
                     }
-
-                    Image(
-                        painter = painterResource(id = R.drawable.nova_supplied_full),
-                        contentDescription = "NOVA Boot Insignia",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                translationY = dropOffsetY
-                                scaleX = stretchX
-                                scaleY = squeezeY
-                                alpha = (dp * 1.2f).coerceIn(0f, 1f)
-                            }
-                    )
                 }
 
                 Text(
-                    text = when (stage) {
-                        1 -> "INITIALIZING NOSMITH.EXE..."
-                        2 -> "SYNCHRONIZING SIGNAL..."
+                    text = when {
+                        t < 0.28f -> "INITIALIZING NOSMITH.EXE..."
+                        t < 0.55f -> "SYNCHRONIZING SIGNAL..."
                         else -> "NOVA v1.0.0.1 // ARMED"
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = NovaColors.SignalRed
+                    color = NovaColors.SignalRed.copy(alpha = mainAlpha)
                 )
             }
         }
