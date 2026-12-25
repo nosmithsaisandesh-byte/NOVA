@@ -171,7 +171,7 @@ class NovaSoundEngine(
      * Two-harmonic rising chime (330Hz->660Hz + 990Hz shimmer) with soft attack & silky tail.
      */
     private fun synthesizeMicOn(): ShortArray {
-        val ms = 130
+        val ms = 115
         val n = (SAMPLE_RATE * ms) / 1000
         val out = ShortArray(n)
         var p1 = 0.0
@@ -179,14 +179,15 @@ class NovaSoundEngine(
         var lp = 0.0
         for (i in 0 until n) {
             val t = i.toDouble() / n
-            val f1 = 330.0 + 330.0 * (1.0 - (1.0 - t) * (1.0 - t))
+            // Subtle warm hardware click + silky rising harmonic (420Hz -> 720Hz)
+            val f1 = 420.0 + 300.0 * (1.0 - (1.0 - t) * (1.0 - t))
             val f2 = f1 * 1.5
             p1 += 2.0 * PI * f1 / SAMPLE_RATE
             p2 += 2.0 * PI * f2 / SAMPLE_RATE
-            val attack = (1.0 - exp(-22.0 * t))
-            val decay = exp(-2.8 * t)
-            val raw = (sin(p1) * 0.72 + sin(p2) * 0.28) * attack * decay * 0.36
-            lp = lp * 0.42 + raw * 0.58
+            val attack = (1.0 - exp(-30.0 * t))
+            val decay = exp(-3.6 * t)
+            val raw = (sin(p1) * 0.75 + sin(p2) * 0.25) * attack * decay * 0.30
+            lp = lp * 0.48 + raw * 0.52
             out[i] = (lp * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
         }
         return out
@@ -194,21 +195,21 @@ class NovaSoundEngine(
 
     /**
      * Restrained, crisp futuristic MIC OFF shutdown:
-     * Smooth descending closure (600Hz->250Hz) with damped transient.
+     * Smooth descending closure (640Hz->290Hz) with damped low-pass tail.
      */
     private fun synthesizeMicOff(): ShortArray {
-        val ms = 115
+        val ms = 100
         val n = (SAMPLE_RATE * ms) / 1000
         val out = ShortArray(n)
         var p = 0.0
         var lp = 0.0
         for (i in 0 until n) {
             val t = i.toDouble() / n
-            val f = 600.0 - 350.0 * (t * t)
+            val f = 640.0 - 350.0 * (t * t)
             p += 2.0 * PI * f / SAMPLE_RATE
-            val env = (1.0 - exp(-28.0 * t)) * exp(-3.4 * t)
-            val raw = (sin(p) * 0.84 + sin(p * 0.5) * 0.16) * env * 0.32
-            lp = lp * 0.45 + raw * 0.55
+            val env = (1.0 - exp(-32.0 * t)) * exp(-4.2 * t)
+            val raw = (sin(p) * 0.86 + sin(p * 0.5) * 0.14) * env * 0.28
+            lp = lp * 0.50 + raw * 0.50
             out[i] = (lp * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
         }
         return out
@@ -247,12 +248,14 @@ class NovaSoundEngine(
     private fun synthesizeClick(freq: Double, ms: Int, gain: Double): ShortArray {
         val n = (SAMPLE_RATE * ms) / 1000
         val out = ShortArray(n)
+        var lp = 0.0
         for (i in 0 until n) {
             val t = i.toDouble() / n
-            val env = exp(-7.5 * t) * (1.0 - exp(-40.0 * t))
-            val sample = (sin(2.0 * PI * freq * i / SAMPLE_RATE) * 0.7 +
-                sin(2.0 * PI * freq * 1.5 * i / SAMPLE_RATE) * 0.3) * env * gain
-            out[i] = (sample * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
+            val env = exp(-9.5 * t) * (1.0 - exp(-45.0 * t))
+            val raw = (sin(2.0 * PI * freq * i / SAMPLE_RATE) * 0.72 +
+                sin(2.0 * PI * (freq * 0.5) * i / SAMPLE_RATE) * 0.28) * env * gain * 0.82
+            lp = lp * 0.42 + raw * 0.58
+            out[i] = (lp * Short.MAX_VALUE).toInt().coerceIn(-32767, 32767).toShort()
         }
         return out
     }

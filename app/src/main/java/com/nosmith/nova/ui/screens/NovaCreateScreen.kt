@@ -1,9 +1,12 @@
 package com.nosmith.nova.ui.screens
 
 import android.app.DatePickerDialog
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -28,8 +32,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import com.nosmith.nova.NovaApplication
 import com.nosmith.nova.haptics.NovaHapticsEngine
 import com.nosmith.nova.ui.components.NovaDepthCarousel
@@ -83,6 +96,8 @@ fun NovaCreateScreen(
     val minutes = remember { (0..59).map { String.format("%02d", it) } }
     var selectedHour by remember { mutableIntStateOf(initial.hour) }
     var selectedMinute by remember { mutableIntStateOf(initial.minute) }
+    var useRadialPicker by remember { mutableStateOf(true) }
+    var radialEditingMinutes by remember { mutableStateOf(false) }
 
     val offsets = remember {
         listOf(
@@ -183,35 +198,108 @@ fun NovaCreateScreen(
                         }
                     }
 
-                    Text(
-                        text = "WHEEL TIME PICKER (HH : MM)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NovaColors.Muted
+                    NovaStretchySegmentedBar(
+                        options = listOf("RADIAL DIAL", "WHEEL PICKER"),
+                        selectedIndex = if (useRadialPicker) 0 else 1,
+                        onSelect = { idx -> useRadialPicker = idx == 0 },
+                        haptics = haptics
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        NovaWheelPicker(
-                            items = hours,
-                            selectedIndex = selectedHour,
-                            onSelected = { idx ->
-                                selectedHour = idx
-                                selectedDateTime = selectedDateTime.withHour(idx).withSecond(0)
-                            },
-                            haptics = haptics,
-                            modifier = Modifier.weight(1f)
+                    if (useRadialPicker) {
+                        NovaStretchySegmentedBar(
+                            options = listOf("SET HOUR", "SET MINUTE"),
+                            selectedIndex = if (radialEditingMinutes) 1 else 0,
+                            onSelect = { idx -> radialEditingMinutes = idx == 1 },
+                            haptics = haptics
                         )
-                        NovaWheelPicker(
-                            items = minutes,
-                            selectedIndex = selectedMinute,
-                            onSelected = { idx ->
-                                selectedMinute = idx
-                                selectedDateTime = selectedDateTime.withMinute(idx).withSecond(0)
+                        NovaRadialTimeDial(
+                            hour24 = selectedHour,
+                            minute = selectedMinute,
+                            editingMinutes = radialEditingMinutes,
+                            onHourSelected = { h12 ->
+                                val isPm = selectedHour >= 12
+                                val newH24 = when {
+                                    isPm && h12 == 12 -> 12
+                                    isPm -> h12 + 12
+                                    !isPm && h12 == 12 -> 0
+                                    else -> h12
+                                }
+                                if (newH24 != selectedHour) {
+                                    haptics.pulseTick()
+                                    selectedHour = newH24
+                                    selectedDateTime = selectedDateTime.withHour(newH24).withSecond(0)
+                                }
                             },
-                            haptics = haptics,
-                            modifier = Modifier.weight(1f)
+                            onMinuteSelected = { min ->
+                                if (min != selectedMinute) {
+                                    haptics.pulseTick()
+                                    selectedMinute = min
+                                    selectedDateTime = selectedDateTime.withMinute(min).withSecond(0)
+                                }
+                            },
+                            onSwitchToMinutes = { radialEditingMinutes = true }
+                        )
+                    } else {
+                        Text(
+                            text = "WHEEL TIME PICKER (HH : MM)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NovaColors.Muted
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            NovaWheelPicker(
+                                items = hours,
+                                selectedIndex = selectedHour,
+                                onSelected = { idx ->
+                                    selectedHour = idx
+                                    selectedDateTime = selectedDateTime.withHour(idx).withSecond(0)
+                                },
+                                haptics = haptics,
+                                modifier = Modifier.weight(1f)
+                            )
+                            NovaWheelPicker(
+                                items = minutes,
+                                selectedIndex = selectedMinute,
+                                onSelected = { idx ->
+                                    selectedMinute = idx
+                                    selectedDateTime = selectedDateTime.withMinute(idx).withSecond(0)
+                                },
+                                haptics = haptics,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    // Structured TASK / DATE / TIME live preview
+                    val todayDate = ZonedDateTime.now(ZoneId.systemDefault()).toLocalDate()
+                    val dateLabel = when (selectedDateTime.toLocalDate()) {
+                        todayDate -> "Today"
+                        todayDate.plusDays(1) -> "Tomorrow"
+                        else -> selectedDateTime.format(DateTimeFormatter.ofPattern("EEE, MMM dd"))
+                    }
+                    val formattedTime = selectedDateTime.format(
+                        DateTimeFormatter.ofPattern(if (use24HourFormat) "HH:mm" else "hh:mm a")
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, NovaColors.SignalRed)
+                            .background(NovaColors.TrueBlack)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "TASK: ${taskTitle.trim().ifEmpty { "UNSPECIFIED" }.uppercase()}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NovaColors.White
+                        )
+                        Text(
+                            text = "DATE: $dateLabel   •   TIME: $formattedTime",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = NovaColors.SignalRed
                         )
                     }
 
@@ -365,6 +453,118 @@ fun NovaCreateScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NovaRadialTimeDial(
+    hour24: Int,
+    minute: Int,
+    editingMinutes: Boolean,
+    onHourSelected: (Int) -> Unit,
+    onMinuteSelected: (Int) -> Unit,
+    onSwitchToMinutes: () -> Unit
+) {
+    val activeValue = if (editingMinutes) minute else ((hour24 % 12).let { if (it == 0) 12 else it })
+    val totalSteps = if (editingMinutes) 60 else 12
+    val angleRad = ((if (editingMinutes) minute else activeValue % 12).toFloat() / totalSteps.toFloat()) * (2f * PI.toFloat()) - (PI.toFloat() / 2f)
+
+    fun handleTouch(offset: Offset, center: Offset) {
+        val dx = offset.x - center.x
+        val dy = offset.y - center.y
+        var deg = (atan2(dy, dx) * 180.0 / PI) + 90.0
+        if (deg < 0) deg += 360.0
+        if (editingMinutes) {
+            val m = ((deg / 6.0).roundToInt()) % 60
+            onMinuteSelected(m)
+        } else {
+            val h = ((deg / 30.0).roundToInt()) % 12
+            onHourSelected(if (h == 0) 12 else h)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .size(196.dp)
+                .pointerInput(editingMinutes) {
+                    detectTapGestures { pos ->
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        handleTouch(pos, center)
+                        if (!editingMinutes) onSwitchToMinutes()
+                    }
+                }
+                .pointerInput(editingMinutes) {
+                    detectDragGestures(
+                        onDragEnd = { if (!editingMinutes) onSwitchToMinutes() }
+                    ) { change, _ ->
+                        change.consume()
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        handleTouch(change.position, center)
+                    }
+                }
+        ) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = (size.minDimension / 2f) - 16.dp.toPx()
+
+            drawCircle(
+                color = NovaColors.TrueBlack,
+                radius = radius + 10.dp.toPx(),
+                center = center
+            )
+            drawCircle(
+                color = NovaColors.BorderDim,
+                radius = radius + 10.dp.toPx(),
+                center = center,
+                style = Stroke(width = 1.2.dp.toPx())
+            )
+
+            // 12 radial tick markers
+            for (i in 0 until 12) {
+                val a = (i / 12f) * (2f * PI.toFloat()) - (PI.toFloat() / 2f)
+                val inner = Offset(center.x + cos(a) * (radius - 10.dp.toPx()), center.y + sin(a) * (radius - 10.dp.toPx()))
+                val outer = Offset(center.x + cos(a) * radius, center.y + sin(a) * radius)
+                drawLine(
+                    color = if (i % 3 == 0) NovaColors.SignalRed else NovaColors.Muted.copy(alpha = 0.45f),
+                    start = inner,
+                    end = outer,
+                    strokeWidth = if (i % 3 == 0) 2.dp.toPx() else 1.dp.toPx()
+                )
+            }
+
+            // Active hand + selector node
+            val tip = Offset(
+                center.x + cos(angleRad) * (radius - 18.dp.toPx()),
+                center.y + sin(angleRad) * (radius - 18.dp.toPx())
+            )
+            drawLine(
+                color = NovaColors.SignalRed,
+                start = center,
+                end = tip,
+                strokeWidth = 2.4.dp.toPx()
+            )
+            drawCircle(color = NovaColors.SignalRed, radius = 12.dp.toPx(), center = tip)
+            drawCircle(color = NovaColors.White, radius = 3.5.dp.toPx(), center = tip)
+            drawCircle(color = NovaColors.SignalRed, radius = 4.dp.toPx(), center = center)
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = String.format("%02d:%02d", if (hour24 % 12 == 0) 12 else hour24 % 12, minute),
+                style = MaterialTheme.typography.headlineMedium,
+                color = NovaColors.White
+            )
+            Text(
+                text = if (editingMinutes) "MIN" else if (hour24 >= 12) "PM" else "AM",
+                style = MaterialTheme.typography.labelSmall,
+                color = NovaColors.SignalRed
+            )
         }
     }
 }

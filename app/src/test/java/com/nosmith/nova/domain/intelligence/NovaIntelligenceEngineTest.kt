@@ -1,0 +1,148 @@
+package com.nosmith.nova.domain.intelligence
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+class NovaIntelligenceEngineTest {
+
+    private val istZone = ZoneId.of("Asia/Kolkata")
+    private val fixedNow = ZonedDateTime.of(2026, 12, 25, 9, 0, 0, 0, istZone)
+
+    @Test
+    fun `ambiguous 6 without AM or PM asks clarification and extracts Business meeting`() {
+        val turn = NovaIntelligenceEngine.interpret("Set a reminder at 6 for business meeting.", fixedNow)
+        val res = turn.interpretation
+        assertEquals(NovaIntent.CREATE_REMINDER, res.intent)
+        assertEquals("Business meeting", res.cleanTaskTitle)
+        assertFalse(res.isComplete)
+        assertTrue(MissingField.AM_PM in res.missingFields)
+        assertTrue(res.spokenResponse.contains("6 AM or 6 PM"))
+        assertNotNull(turn.updatedContext)
+    }
+
+    @Test
+    fun `multi turn conversation resolves missing time and AM PM cleanly`() {
+        val t1 = NovaIntelligenceEngine.interpret("Remind me about the business meeting.", fixedNow, null, 1_000L)
+        assertFalse(t1.interpretation.isComplete)
+        assertEquals("Business meeting", t1.interpretation.cleanTaskTitle)
+        assertTrue(MissingField.TIME in t1.interpretation.missingFields)
+
+        val t2 = NovaIntelligenceEngine.interpret("At 6.", fixedNow, t1.updatedContext, 5_000L)
+        assertFalse(t2.interpretation.isComplete)
+        assertTrue(MissingField.AM_PM in t2.interpretation.missingFields)
+
+        val t3 = NovaIntelligenceEngine.interpret("PM.", fixedNow, t2.updatedContext, 9_000L)
+        assertTrue(t3.interpretation.isComplete)
+        assertEquals("Business meeting", t3.interpretation.cleanTaskTitle)
+        assertEquals(18, t3.interpretation.scheduledDateTime?.hour)
+        assertNull(t3.updatedContext)
+    }
+
+    @Test
+    fun `supports corrections rename tomorrow time change and cancel`() {
+        val t1 = NovaIntelligenceEngine.interpret("Remind me about the business meeting.", fixedNow, null, 1_000L)
+        val t2 = NovaIntelligenceEngine.interpret("Actually, call it client meeting.", fixedNow, t1.updatedContext, 3_000L)
+        assertEquals("Client meeting", t2.interpretation.cleanTaskTitle)
+
+        val t3 = NovaIntelligenceEngine.interpret("Change it to tomorrow.", fixedNow, t2.updatedContext, 5_000L)
+        assertEquals(fixedNow.toLocalDate().plusDays(1), t3.interpretation.scheduledDate)
+
+        val t4 = NovaIntelligenceEngine.interpret("Cancel that.", fixedNow, t3.updatedContext, 7_000L)
+        assertEquals(NovaIntent.CANCEL_PENDING, t4.interpretation.intent)
+        assertNull(t4.updatedContext)
+    }
+
+    @Test
+    fun `handles relative durations tonight recurrence context and possessive tomorrow`() {
+        val rel1 = NovaIntelligenceEngine.interpret("Remind me to call dad in 20 minutes.", fixedNow).interpretation
+        assertTrue(rel1.isComplete)
+        assertEquals("Call dad", rel1.cleanTaskTitle)
+        assertEquals(fixedNow.plusMinutes(20), rel1.scheduledDateTime)
+
+        val rel2 = NovaIntelligenceEngine.interpret("Remind me after 2 hours to check the oven.", fixedNow).interpretation
+        assertTrue(rel2.isComplete)
+        assertEquals("Check the oven", rel2.cleanTaskTitle)
+        assertEquals(fixedNow.plusHours(2), rel2.scheduledDateTime)
+
+        val tonight = NovaIntelligenceEngine.interpret("Remind me to submit the assignment at 8 tonight.", fixedNow).interpretation
+        assertTrue(tonight.isComplete)
+        assertEquals("Submit the assignment", tonight.cleanTaskTitle)
+        assertEquals(20, tonight.scheduledDateTime?.hour)
+
+        val recur = NovaIntelligenceEngine.interpret("Remind me every Monday to revise physics.", fixedNow).interpretation
+        assertEquals("Revise physics", recur.cleanTaskTitle)
+        assertEquals("WEEKLY:MONDAY", recur.recurrenceRule)
+        assertFalse(recur.isComplete) // time not specified
+
+        val ctx = NovaIntelligenceEngine.interpret("Remind me before leaving home to take my keys.", fixedNow).interpretation
+        assertEquals("Take my keys", ctx.cleanTaskTitle)
+        assertEquals("before leaving home", ctx.contextNote)
+        assertFalse(ctx.isComplete)
+
+        val poss = NovaIntelligenceEngine.interpret("Remind me at 6 PM to prepare for tomorrow's meeting.", fixedNow).interpretation
+        assertTrue(poss.isComplete)
+        assertEquals("Prepare for tomorrow's meeting", poss.cleanTaskTitle)
+        assertEquals(fixedNow.toLocalDate(), poss.scheduledDate)
+        assertEquals(18, poss.scheduledTime?.hour)
+    }
+
+    @Test
+    fun `handles cancel query wake only and expired context`() {
+        val cancel = NovaIntelligenceEngine.interpret("Cancel my reminder about studying.", fixedNow).interpretation
+        assertEquals(NovaIntent.CANCEL_EXISTING, cancel.intent)
+        assertEquals("Studying", cancel.targetQuery)
+
+        val query = NovaIntelligenceEngine.interpret("What reminders do I have today?", fixedNow).interpretation
+        assertEquals(NovaIntent.QUERY_TODAY, query.intent)
+
+        val wake = NovaIntelligenceEngine.interpret("Hey Nova", fixedNow).interpretation
+        assertEquals(NovaIntent.WAKE_ONLY, wake.intent)
+        assertFalse(wake.isComplete)
+
+        // Expired context must NOT apply to a later unrelated utterance
+        val t1 = NovaIntelligenceEngine.interpret("Remind me about the business meeting.", fixedNow, null, 1_000L)
+        val afterExpiry = NovaIntelligenceEngine.interpret("PM", fixedNow, t1.updatedContext, 120_000L)
+        assertFalse(afterExpiry.interpretation.isComplete)
+    }
+
+    @Test
+    fun `evaluate intelligence dataset accuracy metrics`() {
+        data class Case(val input: String, val expectedTask: String?, val expectComplete: Boolean)
+        val dataset = listOf(
+            Case("Set a reminder at 6 for business meeting.", "Business meeting", false),
+            Case("Remind me to study at 6.", "Study", false),
+            Case("Set a reminder for my business meeting tomorrow.", "Business meeting", false),
+            Case("Remind me to call dad in 20 minutes.", "Call dad", true),
+            Case("Remind me to submit the assignment at 8 tonight.", "Submit the assignment", true),
+            Case("Remind me every Monday to revise physics.", "Revise physics", false),
+            Case("Remind me after 2 hours to check the oven.", "Check the oven", true),
+            Case("Remind me tomorrow morning to carry my documents.", "Carry my documents", false),
+            Case("Remind me before leaving home to take my keys.", "Take my keys", false),
+            Case("Remind me at 6 PM to prepare for tomorrow's meeting.", "Prepare for tomorrow's meeting", true),
+            Case("Hey Nova", null, false)
+        )
+
+        var taskCorrect = 0
+        var completionMatch = 0
+        var falseCreations = 0
+        for (c in dataset) {
+            val res = NovaIntelligenceEngine.interpret(c.input, fixedNow).interpretation
+            if (res.cleanTaskTitle == c.expectedTask) taskCorrect++
+            if (res.isComplete == c.expectComplete) completionMatch++
+            if (!c.expectComplete && res.isComplete) falseCreations++
+        }
+        println(
+            "NOVA Intelligence Eval: taskAccuracy=$taskCorrect/${dataset.size}, " +
+                "completenessAccuracy=$completionMatch/${dataset.size}, falseCreations=$falseCreations"
+        )
+        assertEquals(dataset.size, taskCorrect)
+        assertEquals(dataset.size, completionMatch)
+        assertEquals(0, falseCreations)
+    }
+}

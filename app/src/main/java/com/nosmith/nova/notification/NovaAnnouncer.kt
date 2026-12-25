@@ -102,6 +102,19 @@ class NovaAnnouncer(
     fun announceReminder(taskTitle: String, onFinished: (() -> Unit)? = null) {
         val spokenBody = formatSpokenReminder(taskTitle)
         val phrase = "Reminder. $spokenBody."
+        speakText(phrase, onFinished)
+    }
+
+    fun speakResponse(response: String, onFinished: (() -> Unit)? = null) {
+        val clean = response.trim()
+        if (clean.isEmpty()) {
+            onFinished?.invoke()
+            return
+        }
+        speakText(clean, onFinished)
+    }
+
+    private fun speakText(phrase: String, onFinished: (() -> Unit)?) {
         if (tts == null) {
             pendingMessage = phrase
             pendingCallback = onFinished

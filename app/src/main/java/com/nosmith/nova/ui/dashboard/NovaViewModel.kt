@@ -5,10 +5,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nosmith.nova.NovaApplication
 import com.nosmith.nova.audio.NovaSoundEffect
+import com.nosmith.nova.domain.intelligence.NovaIntelligenceEngine
+import com.nosmith.nova.domain.intelligence.NovaIntent
+import com.nosmith.nova.domain.intelligence.VoiceConversationContext
 import com.nosmith.nova.domain.model.ParsedVoiceCommand
 import com.nosmith.nova.domain.model.Reminder
-import com.nosmith.nova.domain.parser.VoiceCommandParser
-import com.nosmith.nova.domain.parser.VoiceParseOutcome
 import com.nosmith.nova.notification.NovaVoiceProfile
 import com.nosmith.nova.ui.components.NovaToastMessage
 import com.nosmith.nova.voice.NovaSpeechEngine
@@ -75,6 +76,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     private var lastTranscript = ""
     private var lastTranscriptAt = 0L
     private var lastVoiceTapAt = 0L
+    private var conversationContext: VoiceConversationContext? = null
 
     init {
         viewModelScope.launch {
@@ -117,6 +119,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         _extractedTaskHint.value = null
         _pendingVoiceCommand.value = null
         _isVoiceConfirmed.value = false
+        conversationContext = null
         speechEngine.reset()
     }
 
@@ -167,8 +170,17 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         lastTranscriptAt = nowMs
 
         val now = ZonedDateTime.now(ZoneId.systemDefault())
-        when (val outcome = VoiceCommandParser.parseOutcome(transcript, now)) {
-            VoiceParseOutcome.WakeOnly -> {
+        val turn = NovaIntelligenceEngine.interpret(
+            rawText = transcript,
+            now = now,
+            activeContext = conversationContext,
+            nowMillis = nowMs
+        )
+        conversationContext = turn.updatedContext
+        val interp = turn.interpretation
+
+        when (interp.intent) {
+            NovaIntent.WAKE_ONLY -> {
                 soundEngine.play(NovaSoundEffect.LISTENING)
                 _voiceClarification.value = null
                 _extractedTaskHint.value = null
@@ -176,21 +188,101 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                 speechEngine.startListening()
             }
 
-            is VoiceParseOutcome.NeedsClarification -> {
-                haptics.pulseError()
-                _voiceClarification.value = outcome.reason
-                _extractedTaskHint.value = outcome.extractedTask
-                _pendingVoiceCommand.value = null
-                _isVoiceConfirmed.value = false
+            NovaIntent.CANCEL_PENDING -> {
+                soundEngine.play(NovaSoundEffect.CANCEL)
+                if (preferences.isTtsEnabled()) {
+                    app.announcer.speakResponse("Cancelled.")
+                }
+                dismissVoiceOverlay()
             }
 
-            is VoiceParseOutcome.Parsed -> {
-                soundEngine.play(NovaSoundEffect.COMMAND_RECOGNIZED)
-                haptics.pulseButtonPress()
-                _pendingVoiceCommand.value = outcome.command
-                _voiceClarification.value = null
+            NovaIntent.QUERY_TODAY -> {
+                val today = now.toLocalDate()
+                val todays = reminders.value.filter { !it.isCompleted && it.isEnabled }.filter { r ->
+                    java.time.Instant.ofEpochMilli(r.scheduledAtMillis).atZone(now.zone).toLocalDate() == today
+                }
+                val summary = if (todays.isEmpty()) {
+                    "You have no reminders scheduled for today."
+                } else {
+                    val items = todays.take(4).joinToString(", ") { r ->
+                        val t = java.time.Instant.ofEpochMilli(r.scheduledAtMillis).atZone(now.zone)
+                            .format(DateTimeFormatter.ofPattern("h:mm a"))
+                        "${r.title} at $t"
+                    }
+                    "You have ${todays.size} reminder${if (todays.size == 1) "" else "s"} today: $items."
+                }
+                _voiceClarification.value = summary
                 _extractedTaskHint.value = null
-                _isVoiceConfirmed.value = false
+                _pendingVoiceCommand.value = null
+                if (preferences.isTtsEnabled()) {
+                    app.announcer.speakResponse(summary)
+                }
+            }
+
+            NovaIntent.CANCEL_EXISTING -> {
+                val q = interp.targetQuery.orEmpty().lowercase()
+                val match = reminders.value.firstOrNull {
+                    !it.isCompleted && it.title.lowercase().contains(q)
+                }
+                if (match != null) {
+                    terminateReminder(match.id)
+                    val msg = "Cancelled reminder: ${match.title}."
+                    _voiceClarification.value = msg
+                    if (preferences.isTtsEnabled()) app.announcer.speakResponse(msg)
+                } else {
+                    val msg = "No active reminder found matching $q."
+                    _voiceClarification.value = msg
+                    haptics.pulseError()
+                    if (preferences.isTtsEnabled()) app.announcer.speakResponse(msg)
+                }
+            }
+
+            NovaIntent.CONFIRM_PENDING -> {
+                val zdt = interp.scheduledDateTime
+                val title = interp.cleanTaskTitle
+                if (zdt != null && title != null) {
+                    _pendingVoiceCommand.value = ParsedVoiceCommand(
+                        rawText = transcript,
+                        taskTitle = title,
+                        scheduledDateTime = zdt,
+                        isRelativeDuration = false,
+                        isTimeAmbiguous = false
+                    )
+                    confirmPendingVoiceCommand()
+                    if (preferences.isTtsEnabled()) {
+                        app.announcer.speakResponse(interp.spokenResponse)
+                    }
+                }
+            }
+
+            else -> {
+                if (interp.isComplete && interp.cleanTaskTitle != null && interp.scheduledDateTime != null) {
+                    soundEngine.play(NovaSoundEffect.COMMAND_RECOGNIZED)
+                    haptics.pulseButtonPress()
+                    _pendingVoiceCommand.value = ParsedVoiceCommand(
+                        rawText = transcript,
+                        taskTitle = interp.cleanTaskTitle,
+                        scheduledDateTime = interp.scheduledDateTime,
+                        isRelativeDuration = false,
+                        isTimeAmbiguous = false,
+                        confidenceNote = interp.recurrenceRule ?: interp.contextNote
+                    )
+                    _voiceClarification.value = null
+                    _extractedTaskHint.value = null
+                    _isVoiceConfirmed.value = false
+                    if (preferences.isTtsEnabled()) {
+                        app.announcer.speakResponse(interp.spokenResponse)
+                    }
+                } else {
+                    haptics.pulseError()
+                    _voiceClarification.value = interp.spokenResponse
+                    _extractedTaskHint.value = interp.cleanTaskTitle
+                    _pendingVoiceCommand.value = null
+                    _isVoiceConfirmed.value = false
+                    if (preferences.isTtsEnabled()) {
+                        app.announcer.speakResponse(interp.spokenResponse)
+                    }
+                }
             }
         }
     }
