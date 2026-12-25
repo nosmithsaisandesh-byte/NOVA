@@ -10,7 +10,7 @@
 
 Download the latest installable Android APK directly from GitHub Releases:
 
-- **[Download NOVA v1.0.0.1 APK](https://github.com/nosmithsaisandesh-byte/NOVA/releases/latest/download/NOVA-v1.0.0.1.apk)** (or browse [All Releases](https://github.com/nosmithsaisandesh-byte/NOVA/releases))
+- **[Download NOVA v1.0.0.2 APK](https://github.com/nosmithsaisandesh-byte/NOVA/releases/latest/download/NOVA-v1.0.0.2.apk)** (Android 8.0–16 / 2018+ compatible, or browse [All Releases](https://github.com/nosmithsaisandesh-byte/NOVA/releases))
 
 ---
 
