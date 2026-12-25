@@ -13,6 +13,7 @@ enum class NovaIntent {
     CREATE_REMINDER,
     CLARIFY_FOLLOW_UP,
     MODIFY_PENDING,
+    UPDATE_EXISTING,
     CONFIRM_PENDING,
     CANCEL_PENDING,
     CANCEL_EXISTING,
@@ -96,7 +97,11 @@ object NovaIntelligenceEngine {
         RegexOption.IGNORE_CASE
     )
     private val COMMAND_INTENT_REGEX = Regex(
-        """^\s*(?:can\s+you\s+|could\s+you\s+|please\s+)?(?:(?:set|create|add|make|schedule|put)\s+(?:me\s+|up\s+)?(?:a\s+)?rem[ia]nd(?:er|ert|ers)?(?:\s+(?:to|for|about|that)\b)?|remind\s+me(?:\s+(?:to|about|that)\b)?)\s*""",
+        """^\s*(?:can\s+you\s+|could\s+you\s+|please\s+)?(?:(?:set|create|add|make|schedule|put)\s+(?:me\s+|up\s+)?(?:a\s+)?rem[ia]nd(?:er|ert|ers)?(?:\s+(?:to|for|about|that)\b)?|remind\s+me(?:\s+(?:to|about|that)\b)?|i\s+need\s+to\s+remember(?:\s+(?:to|that)\b)?)\s*""",
+        RegexOption.IGNORE_CASE
+    )
+    private val UPDATE_EXISTING_TIME_REGEX = Regex(
+        """^(?:actually[,\s]+)?(?:change\s+(?:that|it)|make\s+(?:that|it))\s+(?:to\s+)?(\d{1,2})(?:[:\s](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?[\s.,;!?]*$""",
         RegexOption.IGNORE_CASE
     )
     private val RELATIVE_DURATION_REGEX = Regex(
@@ -113,7 +118,7 @@ object NovaIntelligenceEngine {
         RegexOption.IGNORE_CASE
     )
     private val EXPLICIT_TIME_REGEX = Regex(
-        """\b(?:at\s+)?(\d{1,2})(?:[:\s](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b|\bat\s+(\d{1,2})(?:[:\s](\d{2}))?\b""",
+        """\b(?:at\s+)?(\d{1,2})(?:[:\s](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?=\s|$|[.,;!?])|\bat\s+(\d{1,2})(?:[:\s](\d{2}))?\b""",
         RegexOption.IGNORE_CASE
     )
     private val TONIGHT_TIME_REGEX = Regex(
@@ -218,6 +223,40 @@ object NovaIntelligenceEngine {
                 ),
                 null
             )
+        }
+
+        // Handle standalone time-update correction ("Actually change that to 8:30.")
+        UPDATE_EXISTING_TIME_REGEX.find(withoutWake)?.let { match ->
+            val h = match.groupValues[1].toIntOrNull()
+            val m = match.groupValues[2].toIntOrNull() ?: 0
+            val amPm = match.groupValues[3].replace(".", "").lowercase(Locale.ROOT)
+            if (h != null && h in 0..23 && m in 0..59) {
+                val resolvedTime = when {
+                    amPm == "am" && h in 1..12 -> LocalTime.of(if (h == 12) 0 else h, m)
+                    amPm == "pm" && h in 1..12 -> LocalTime.of(if (h == 12) 12 else h + 12, m)
+                    h > 12 -> LocalTime.of(h, m)
+                    else -> {
+                        val morning = LocalTime.of(h % 12, m)
+                        val evening = LocalTime.of((h % 12) + 12, m)
+                        if (ZonedDateTime.of(now.toLocalDate(), morning, now.zone).isAfter(now)) morning else evening
+                    }
+                }
+                var zdt = ZonedDateTime.of(now.toLocalDate(), resolvedTime, now.zone)
+                if (!zdt.isAfter(now)) zdt = zdt.plusDays(1)
+                return IntelligenceTurnResult(
+                    InterpretedReminderRequest(
+                        rawRequest = rawText,
+                        intent = NovaIntent.UPDATE_EXISTING,
+                        scheduledDate = zdt.toLocalDate(),
+                        scheduledTime = resolvedTime,
+                        scheduledDateTime = zdt,
+                        confidence = 0.90f,
+                        isComplete = true,
+                        spokenResponse = "Updated reminder to ${formatSpokenTime(zdt)}."
+                    ),
+                    null
+                )
+            }
         }
 
         return parseNewReminder(rawText, withoutWake, now, nowMillis)
@@ -771,7 +810,7 @@ object NovaIntelligenceEngine {
                 contextNote = contextNote,
                 confidence = 0.96f,
                 isComplete = true,
-                spokenResponse = "Done. $extractedTask is set for ${formatSpokenTime(zdt)}."
+                spokenResponse = "Reminder set for $extractedTask at ${formatSpokenTime(zdt)}."
             ),
             null
         )
@@ -781,6 +820,7 @@ object NovaIntelligenceEngine {
         val collapsed = raw
             .replace(Regex("""\s+"""), " ")
             .trim()
+            .replace(Regex("""^[\s.,;:-]+"""), "")
             .replace(Regex("""^(?:to|for|about|that|my\s+reminder\s+(?:about|for|to))\s+""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""^(?:the|my)\s+""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""\b(?:please|thanks|thank\s+you)\b[\s.,;!?]*$""", RegexOption.IGNORE_CASE), "")

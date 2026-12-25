@@ -98,6 +98,49 @@ class NovaIntelligenceEngineTest {
     }
 
     @Test
+    fun `verifies all 8 hotfix voice examples`() {
+        val e1 = NovaIntelligenceEngine.interpret("Hey Nova, please set a reminder at 8:12 a.m. for deployment.", fixedNow).interpretation
+        assertTrue(e1.isComplete)
+        assertEquals("Deployment", e1.cleanTaskTitle)
+        assertEquals(8, e1.scheduledTime?.hour)
+        assertEquals(12, e1.scheduledTime?.minute)
+
+        val e2 = NovaIntelligenceEngine.interpret("Hey Nova, remind me to study at 6 PM.", fixedNow).interpretation
+        assertTrue(e2.isComplete)
+        assertEquals("Study", e2.cleanTaskTitle)
+        assertEquals(18, e2.scheduledTime?.hour)
+
+        val e3 = NovaIntelligenceEngine.interpret("Set a reminder for tomorrow at 9 to submit my project.", fixedNow).interpretation
+        assertFalse(e3.isComplete)
+        assertEquals("Submit my project", e3.cleanTaskTitle)
+        assertTrue(MissingField.AM_PM in e3.missingFields)
+
+        val e4 = NovaIntelligenceEngine.interpret("Remind me to attend the business meeting in 30 minutes.", fixedNow).interpretation
+        assertTrue(e4.isComplete)
+        assertEquals("Attend the business meeting", e4.cleanTaskTitle)
+        assertEquals(fixedNow.plusMinutes(30), e4.scheduledDateTime)
+
+        val e5 = NovaIntelligenceEngine.interpret("Hey Nova, set a reminder to call Anand sir.", fixedNow).interpretation
+        assertFalse(e5.isComplete)
+        assertEquals("Call Anand sir", e5.cleanTaskTitle)
+        assertTrue(MissingField.TIME in e5.missingFields)
+
+        val e6 = NovaIntelligenceEngine.interpret("Actually change that to 8:30.", fixedNow).interpretation
+        assertEquals(NovaIntent.UPDATE_EXISTING, e6.intent)
+        assertEquals(30, e6.scheduledTime?.minute)
+
+        val e7 = NovaIntelligenceEngine.interpret("Hey Nova.", fixedNow).interpretation
+        assertEquals(NovaIntent.WAKE_ONLY, e7.intent)
+        assertFalse(e7.isComplete)
+
+        val e8 = NovaIntelligenceEngine.interpret("Remind me to deploy the website at 8:12 AM.", fixedNow).interpretation
+        assertTrue(e8.isComplete)
+        assertEquals("Deploy the website", e8.cleanTaskTitle)
+        assertEquals(8, e8.scheduledTime?.hour)
+        assertEquals(12, e8.scheduledTime?.minute)
+    }
+
+    @Test
     fun `handles cancel query wake only and expired context`() {
         val cancel = NovaIntelligenceEngine.interpret("Cancel my reminder about studying.", fixedNow).interpretation
         assertEquals(NovaIntent.CANCEL_EXISTING, cancel.intent)

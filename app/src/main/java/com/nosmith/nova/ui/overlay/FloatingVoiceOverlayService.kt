@@ -195,8 +195,15 @@ class FloatingVoiceOverlayService :
         lastProcessedTranscript = text
         lastProcessedAt = nowMs
 
-        when (val outcome = VoiceCommandParser.parseOutcome(text, ZonedDateTime.now(ZoneId.systemDefault()))) {
-            VoiceParseOutcome.WakeOnly -> {
+        val turn = com.nosmith.nova.domain.intelligence.NovaIntelligenceEngine.interpret(
+            rawText = text,
+            now = ZonedDateTime.now(ZoneId.systemDefault()),
+            activeContext = null,
+            nowMillis = nowMs
+        )
+        val interp = turn.interpretation
+        when (interp.intent) {
+            com.nosmith.nova.domain.intelligence.NovaIntent.WAKE_ONLY -> {
                 app.soundEngine.play(NovaSoundEffect.LISTENING)
                 clarificationPrompt = null
                 extractedTaskHint = null
@@ -204,33 +211,50 @@ class FloatingVoiceOverlayService :
                 speechEngine.startListening()
             }
 
-            is VoiceParseOutcome.NeedsClarification -> {
-                app.haptics.pulseError()
-                clarificationPrompt = outcome.reason
-                extractedTaskHint = outcome.extractedTask
-                pendingCommand = null
-                isConfirmed = false
-            }
-
-            is VoiceParseOutcome.Parsed -> {
-                app.soundEngine.play(NovaSoundEffect.COMMAND_RECOGNIZED)
-                app.haptics.pulseButtonPress()
-                pendingCommand = outcome.command
-                clarificationPrompt = null
-                extractedTaskHint = null
-                isConfirmed = false
+            else -> {
+                if (interp.isComplete && interp.cleanTaskTitle != null && interp.scheduledDateTime != null) {
+                    app.soundEngine.play(NovaSoundEffect.COMMAND_RECOGNIZED)
+                    app.haptics.pulseButtonPress()
+                    pendingCommand = ParsedVoiceCommand(
+                        rawText = text,
+                        taskTitle = interp.cleanTaskTitle,
+                        scheduledDateTime = interp.scheduledDateTime,
+                        isRelativeDuration = false,
+                        isTimeAmbiguous = false
+                    )
+                    clarificationPrompt = null
+                    extractedTaskHint = null
+                    isConfirmed = false
+                    if (app.preferences.isTtsEnabled()) app.announcer.speakResponse(interp.spokenResponse)
+                } else {
+                    app.haptics.pulseError()
+                    clarificationPrompt = interp.spokenResponse
+                    extractedTaskHint = interp.cleanTaskTitle
+                    pendingCommand = null
+                    isConfirmed = false
+                    if (app.preferences.isTtsEnabled()) app.announcer.speakResponse(interp.spokenResponse)
+                }
             }
         }
     }
 
     private fun confirmCommand(app: NovaApplication) {
         val cmd = pendingCommand ?: return
+        val scheduledMillis = cmd.scheduledDateTime.toInstant().toEpochMilli()
+        if (scheduledMillis <= System.currentTimeMillis()) {
+            app.haptics.pulseError()
+            clarificationPrompt = "Time already passed. Specify a future time."
+            pendingCommand = null
+            return
+        }
         scope.launch {
-            app.repository.createReminder(
-                title = cmd.taskTitle,
-                scheduledAtMillis = cmd.scheduledDateTime.toInstant().toEpochMilli(),
-                timezoneId = cmd.scheduledDateTime.zone.id
-            )
+            runCatching {
+                app.repository.createReminder(
+                    title = cmd.taskTitle,
+                    scheduledAtMillis = scheduledMillis,
+                    timezoneId = cmd.scheduledDateTime.zone.id
+                )
+            }
             isConfirmed = true
             app.haptics.pulseSuccess()
             app.soundEngine.play(NovaSoundEffect.SUCCESS)

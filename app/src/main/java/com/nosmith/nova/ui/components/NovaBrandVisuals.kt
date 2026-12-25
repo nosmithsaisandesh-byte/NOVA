@@ -59,7 +59,7 @@ enum class NovaLogoState {
 }
 
 /**
- * Renders the user-supplied custom NOVA N insignia with chromatic echo and state-aware glitch physics.
+ * Smooth, pure-vector Cyberpunk N + orbital swoosh insignia for NOVA (no bitmap background).
  */
 @Composable
 fun NovaLogo(
@@ -87,68 +87,96 @@ fun NovaLogo(
         if (logoState == NovaLogoState.GLITCH || logoState == NovaLogoState.SYNCING) {
             while (true) {
                 glitchTick++
-                delay(if (logoState == NovaLogoState.GLITCH) 100L else 220L)
+                delay(if (logoState == NovaLogoState.GLITCH) 110L else 220L)
             }
         } else {
             glitchTick = 0
         }
     }
 
-    val p = reveal.value
-    val glitchShift = when {
-        reducedMotion -> 0f
-        logoState == NovaLogoState.FRAGMENTED -> 5f
-        logoState == NovaLogoState.GLITCH -> if (glitchTick % 2 == 0) 6f else -4f
-        logoState == NovaLogoState.SYNCING -> 2.5f
-        else -> 0f
-    }
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val p = reveal.value
+        val chroma = when {
+            reducedMotion -> 0f
+            logoState == NovaLogoState.GLITCH -> if (glitchTick % 2 == 0) 2.2.dp.toPx() else -1.8.dp.toPx()
+            logoState == NovaLogoState.SYNCING -> 1.2.dp.toPx()
+            else -> 0.7.dp.toPx()
+        }
 
-    Box(
-        modifier = modifier
-            .size(size)
-            .graphicsLayer {
-                alpha = p
-                scaleX = 0.85f + 0.15f * p
-                scaleY = 0.85f + 0.15f * p
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        if (glitchShift != 0f) {
-            Image(
-                painter = painterResource(id = R.drawable.nova_supplied_logo),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                colorFilter = ColorFilter.tint(NovaColors.DeepRed.copy(alpha = 0.65f), BlendMode.SrcIn),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .offset { IntOffset(-glitchShift.toInt(), 0) }
-            )
-            Image(
-                painter = painterResource(id = R.drawable.nova_supplied_logo),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                colorFilter = ColorFilter.tint(NovaColors.White.copy(alpha = 0.35f), BlendMode.SrcIn),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .offset { IntOffset(glitchShift.toInt(), 0) }
+        // Tilted orbital swoosh ring
+        rotate(degrees = -34f, pivot = Offset(w * 0.5f, h * 0.5f)) {
+            drawArc(
+                color = accentColor.copy(alpha = 0.85f * p),
+                startAngle = -140f,
+                sweepAngle = 360f * p,
+                useCenter = false,
+                topLeft = Offset(w * 0.04f, h * 0.31f),
+                size = androidx.compose.ui.geometry.Size(w * 0.92f, h * 0.38f),
+                style = Stroke(width = 1.6.dp.toPx())
             )
         }
-        Image(
-            painter = painterResource(id = R.drawable.nova_supplied_logo),
-            contentDescription = "NOVA Logo",
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize()
+
+        val lx = w * 0.22f
+        val rx = w * 0.65f
+        val ty = h * 0.16f
+        val by = h * 0.84f
+        val bw = w * 0.14f
+        val slant = w * 0.07f
+
+        // Chromatic shadow
+        drawPath(
+            Path().apply {
+                moveTo(lx + slant + chroma, ty)
+                lineTo(lx + slant + bw + chroma, ty)
+                lineTo(lx + bw + chroma, by)
+                lineTo(lx + chroma, by)
+                close()
+            },
+            color = NovaColors.DeepRed.copy(alpha = 0.75f * p)
+        )
+        // Left pillar
+        drawPath(
+            Path().apply {
+                moveTo(lx + slant, ty)
+                lineTo(lx + slant + bw, ty)
+                lineTo(lx + bw, by)
+                lineTo(lx, by)
+                close()
+            },
+            color = accentColor.copy(alpha = p)
+        )
+        // Diagonal razor blade
+        drawPath(
+            Path().apply {
+                moveTo(lx + slant + bw * 0.5f, ty)
+                lineTo(lx + slant + bw * 1.45f, ty)
+                lineTo(rx + bw * 0.45f, by)
+                lineTo(rx - bw * 0.50f, by)
+                close()
+            },
+            color = NovaColors.White.copy(alpha = 0.95f * p)
+        )
+        // Right pillar
+        drawPath(
+            Path().apply {
+                moveTo(rx + slant, ty)
+                lineTo(rx + slant + bw, ty)
+                lineTo(rx + bw, by)
+                lineTo(rx, by)
+                close()
+            },
+            color = accentColor.copy(alpha = p)
         )
     }
 }
 
 /**
- * Particle-to-Shape Morphing + Glitch Decoder Boot Sequence (ZERO fade-in / ZERO fade-out):
- *  - Stage 1 (0.00-0.48): 72 glowing crimson/white particles swarm in orbital trajectories and
- *    converge directly onto the exact N + orbital ring target geometry, morphing into solid blades.
- *  - Stage 2 (0.48-0.84): Horizontal clip-band slices of the cleanly extracted supplied NOVA logo
- *    snap into place with glitch displacement & chromatic RGB/white echoes while the title glitch-decodes.
- *  - Stage 3 (0.84-1.00): Hard glitch lock-in + geometric vertical shutter wipe into the dashboard.
+ * Smooth Particle-to-Shape Morphing + Glitch Decoder Boot Sequence (ZERO bitmap background):
+ *  - 72 particles converge into the pure-vector Cyberpunk N + orbital swoosh
+ *  - Solid razor blades morph smoothly out of the converged particle nodes
+ *  - Glitch decoder reveals "N Ø V A // NOSMITH.EXE" and transitions cleanly via vertical shutter.
  */
 @Composable
 fun NovaBootSequence(
@@ -169,38 +197,30 @@ fun NovaBootSequence(
         timeline.snapTo(0f)
         timeline.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 2800, easing = LinearEasing)
+            animationSpec = tween(durationMillis = 2400, easing = LinearEasing)
         )
         onFinished()
     }
 
-    // Precomputed particle swarm targets forming the N + tilted orbital ring
     val particleTargets = remember {
         val list = ArrayList<Offset>(72)
-        // Left pillar (18 points)
-        for (i in 0 until 18) {
-            val f = i / 17f
-            list.add(Offset(0.28f, 0.16f + f * 0.40f))
-        }
-        // Diagonal blade (20 points)
+        for (i in 0 until 18) list.add(Offset(0.29f, 0.18f + (i / 17f) * 0.42f))
         for (i in 0 until 20) {
             val f = i / 19f
-            list.add(Offset(0.28f + f * 0.44f, 0.16f + f * 0.40f))
+            list.add(Offset(0.29f + f * 0.42f, 0.18f + f * 0.42f))
         }
-        // Right pillar (18 points)
-        for (i in 0 until 18) {
-            val f = i / 17f
-            list.add(Offset(0.72f, 0.16f + f * 0.40f))
-        }
-        // Orbital ring (16 points)
+        for (i in 0 until 18) list.add(Offset(0.71f, 0.18f + (i / 17f) * 0.42f))
         for (i in 0 until 16) {
             val angle = (i / 16.0) * Math.PI * 2.0
             val rx = 0.42 * cos(angle)
             val ry = 0.15 * sin(angle)
             val rad = Math.toRadians(-34.0)
-            val tx = 0.50 + rx * cos(rad) - ry * sin(rad)
-            val ty = 0.36 + rx * sin(rad) + ry * cos(rad)
-            list.add(Offset(tx.toFloat(), ty.toFloat()))
+            list.add(
+                Offset(
+                    (0.50 + rx * cos(rad) - ry * sin(rad)).toFloat(),
+                    (0.39 + rx * sin(rad) + ry * cos(rad)).toFloat()
+                )
+            )
         }
         list
     }
@@ -218,136 +238,78 @@ fun NovaBootSequence(
                 .background(NovaColors.TrueBlack),
             contentAlignment = Alignment.Center
         ) {
-            val t = timeline.value // 0f..1f
-            val particleMorphP = (t / 0.48f).coerceIn(0f, 1f)
-            val smoothMorph = particleMorphP * particleMorphP * (3f - 2f * particleMorphP)
-            val sliceMorphP = ((t - 0.44f) / 0.38f).coerceIn(0f, 1f)
-            val isLockFlash = t in 0.82f..0.87f
-            val sliceOrder = remember { intArrayOf(5, 2, 9, 0, 7, 11, 3, 8, 1, 6, 4, 10) }
+            val t = timeline.value
+            val morphP = (t / 0.56f).coerceIn(0f, 1f)
+            val smoothMorph = morphP * morphP * (3f - 2f * morphP)
+            val solidP = ((t - 0.42f) / 0.38f).coerceIn(0f, 1f)
             val decodeStage = when {
-                t < 0.25f -> 0
-                t < 0.50f -> 1
-                t < 0.78f -> 2
-                else -> 3
+                t < 0.30f -> 0
+                t < 0.60f -> 1
+                else -> 2
             }
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Box(
-                    modifier = Modifier.size(276.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Layer A: Particle-to-Shape Morphing into Geometric N (ZERO fades!)
-                    if (sliceMorphP < 0.90f) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val w = size.width
-                            val h = size.height
-                            val cx = w * 0.5f
-                            val cy = h * 0.38f
+                Canvas(modifier = Modifier.size(256.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val cx = w * 0.5f
+                    val cy = h * 0.39f
 
-                            // Corner HUD brackets snapping outward
-                            val bDist = w * 0.47f * (particleMorphP * 1.3f).coerceIn(0f, 1f)
-                            val bLen = 15.dp.toPx()
-                            val bStroke = 1.6.dp.toPx()
-                            listOf(
-                                Offset(cx - bDist, cy - bDist * 0.85f) to Pair(Offset(bLen, 0f), Offset(0f, bLen)),
-                                Offset(cx + bDist, cy - bDist * 0.85f) to Pair(Offset(-bLen, 0f), Offset(0f, bLen)),
-                                Offset(cx - bDist, cy + bDist * 0.85f) to Pair(Offset(bLen, 0f), Offset(0f, -bLen)),
-                                Offset(cx + bDist, cy + bDist * 0.85f) to Pair(Offset(-bLen, 0f), Offset(0f, -bLen))
-                            ).forEach { (corner, dirs) ->
-                                drawLine(NovaColors.SignalRed, corner, corner + dirs.first, bStroke)
-                                drawLine(NovaColors.SignalRed, corner, corner + dirs.second, bStroke)
-                            }
-
-                            // Particle swarm converging onto N + orbital ring vertices
-                            var prevPos: Offset? = null
-                            particleTargets.forEachIndexed { idx, target ->
-                                val seed = idx * 1.73f
-                                val startX = 0.5f + 0.44f * cos(seed + t * 5f)
-                                val startY = 0.42f + 0.40f * sin(seed * 1.3f - t * 4f)
-                                val px = (startX + (target.x - startX) * smoothMorph) * w
-                                val py = (startY + (target.y - startY) * smoothMorph) * h
-                                val curPos = Offset(px, py)
-
-                                if (prevPos != null && idx % 3 != 0) {
-                                    drawLine(
-                                        color = NovaColors.SignalRed,
-                                        start = prevPos!!,
-                                        end = curPos,
-                                        strokeWidth = (0.8f + smoothMorph * 1.2f).dp.toPx()
-                                    )
-                                }
-                                drawCircle(
-                                    color = if (idx % 5 == 0) NovaColors.White else NovaColors.SignalRed,
-                                    radius = (2.8f - smoothMorph * 0.9f).dp.toPx(),
-                                    center = curPos
-                                )
-                                prevPos = curPos
-                            }
-
-                            // Once particles converge (> 55%), morph solid angular N blades out of the nodes
-                            if (particleMorphP > 0.55f) {
-                                val bladeP = ((particleMorphP - 0.55f) / 0.45f).coerceIn(0f, 1f)
-                                val bw = (2.dp.toPx() + bladeP * 15.dp.toPx())
-                                val xL = w * 0.28f
-                                val xR = w * 0.72f
-                                val yTop = h * 0.16f
-                                val yBot = h * 0.56f
-                                drawLine(NovaColors.SignalRed, Offset(xL, yBot), Offset(xL, yTop), bw)
-                                drawLine(NovaColors.White, Offset(xL + 2f, yTop), Offset(xR + 2f, yBot), bw * 0.45f)
-                                drawLine(NovaColors.SignalRed, Offset(xL, yTop), Offset(xR, yBot), bw * 0.9f)
-                                drawLine(NovaColors.SignalRed, Offset(xR, yBot), Offset(xR, yTop), bw)
-                            }
+                    // Particles converging into N + orbital ring
+                    var prevPos: Offset? = null
+                    particleTargets.forEachIndexed { idx, target ->
+                        val seed = idx * 1.73f
+                        val startX = 0.5f + 0.44f * cos(seed + t * 5f)
+                        val startY = 0.42f + 0.40f * sin(seed * 1.3f - t * 4f)
+                        val curPos = Offset(
+                            (startX + (target.x - startX) * smoothMorph) * w,
+                            (startY + (target.y - startY) * smoothMorph) * h
+                        )
+                        if (prevPos != null && idx % 3 != 0 && solidP < 0.9f) {
+                            drawLine(
+                                color = NovaColors.SignalRed.copy(alpha = 0.45f),
+                                start = prevPos!!,
+                                end = curPos,
+                                strokeWidth = 1.dp.toPx()
+                            )
                         }
+                        if (solidP < 0.95f) {
+                            drawCircle(
+                                color = if (idx % 5 == 0) NovaColors.White else NovaColors.SignalRed,
+                                radius = (2.6f - smoothMorph * 0.8f).dp.toPx(),
+                                center = curPos
+                            )
+                        }
+                        prevPos = curPos
                     }
 
-                    // Layer B: Hard 12-band horizontal glitch-slice morph into clean supplied logo (ZERO fades!)
-                    if (sliceMorphP > 0f) {
-                        val activeSlices = (sliceMorphP * 12f).toInt().coerceIn(0, 12)
-                        for (s in 0 until 12) {
-                            val rank = sliceOrder.indexOf(s)
-                            if (rank < activeSlices) {
-                                val sliceSettled = sliceMorphP > 0.86f || rank < activeSlices - 2
-                                val jitterX = when {
-                                    isLockFlash -> if (s % 2 == 0) 14f else -14f
-                                    sliceSettled -> 0f
-                                    else -> if (s % 2 == 0) (1f - sliceMorphP) * 44f else -(1f - sliceMorphP) * 44f
-                                }
-                                if (!sliceSettled || isLockFlash) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.nova_supplied_full),
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Fit,
-                                        colorFilter = ColorFilter.tint(NovaColors.White, BlendMode.SrcIn),
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .offset { IntOffset((jitterX * 1.4f).toInt(), 0) }
-                                            .drawWithContent {
-                                                val sliceH = size.height / 12f
-                                                clipRect(0f, s * sliceH, size.width, (s + 1) * sliceH) {
-                                                    this@drawWithContent.drawContent()
-                                                }
-                                            }
-                                    )
-                                }
-                                Image(
-                                    painter = painterResource(id = R.drawable.nova_supplied_full),
-                                    contentDescription = if (s == 0) "NOVA Supplied Logo" else null,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .offset { IntOffset(jitterX.toInt(), 0) }
-                                        .drawWithContent {
-                                            val sliceH = size.height / 12f
-                                            clipRect(0f, s * sliceH, size.width, (s + 1) * sliceH) {
-                                                this@drawWithContent.drawContent()
-                                            }
-                                        }
-                                )
-                            }
+                    // Smooth pure-vector N + orbital swoosh morphing out of converged nodes
+                    if (solidP > 0f) {
+                        val glitchShift = if (t in 0.78f..0.85f) 7.dp.toPx() else 0f
+                        rotate(degrees = -34f, pivot = Offset(cx, cy)) {
+                            drawArc(
+                                color = NovaColors.SignalRed,
+                                startAngle = -140f,
+                                sweepAngle = 360f * solidP,
+                                useCenter = false,
+                                topLeft = Offset(cx - w * 0.42f, cy - h * 0.15f),
+                                size = androidx.compose.ui.geometry.Size(w * 0.84f, h * 0.30f),
+                                style = Stroke(width = 2.4.dp.toPx())
+                            )
                         }
+                        val bw = 16.dp.toPx() * solidP
+                        val xL = w * 0.29f + glitchShift
+                        val xR = w * 0.71f - glitchShift
+                        val yTop = h * 0.18f
+                        val yBot = h * 0.60f
+                        drawLine(NovaColors.DeepRed, Offset(xL - 3f, yBot), Offset(xL - 3f, yTop), bw)
+                        drawLine(NovaColors.SignalRed, Offset(xL, yBot), Offset(xL, yTop), bw * 0.8f)
+                        drawLine(NovaColors.White, Offset(xL + 2f, yTop), Offset(xR + 2f, yBot), bw * 0.45f)
+                        drawLine(NovaColors.SignalRed, Offset(xL, yTop), Offset(xR, yBot), bw * 0.85f)
+                        drawLine(NovaColors.SignalRed, Offset(xR, yBot), Offset(xR, yTop), bw * 0.85f)
                     }
                 }
 
@@ -360,8 +322,8 @@ fun NovaBootSequence(
 
                 Text(
                     text = when {
-                        t < 0.48f -> "MORPHING PARTICLE MATRIX..."
-                        t < 0.84f -> "DECODING GLITCH SIGNAL..."
+                        t < 0.56f -> "MORPHING PARTICLE MATRIX..."
+                        t < 0.85f -> "DECODING SIGNAL..."
                         else -> "NOVA v1.0.0.1 // SYSTEM ONLINE"
                     },
                     style = MaterialTheme.typography.labelSmall,

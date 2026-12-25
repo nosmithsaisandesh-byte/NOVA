@@ -78,6 +78,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     private var lastTranscriptAt = 0L
     private var lastVoiceTapAt = 0L
     private var conversationContext: VoiceConversationContext? = null
+    private var isConfirmingVoice = false
 
     init {
         viewModelScope.launch {
@@ -91,10 +92,14 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startVoiceCapture() {
         val nowMs = System.currentTimeMillis()
-        if (nowMs - lastVoiceTapAt < 450L) return
+        if (nowMs - lastVoiceTapAt < 350L) return
         lastVoiceTapAt = nowMs
         if (_isVoiceOverlayVisible.value && speechState.value is SpeechState.Listening) {
             return
+        }
+        // Release WakeWord mic ownership cleanly before opening VAI SpeechRecognizer
+        if (preferences.isWakeWordEnabled()) {
+            WakeWordService.stop(app)
         }
         haptics.pulseVoiceActivate()
         soundEngine.play(NovaSoundEffect.MIC_ON)
@@ -102,7 +107,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         _extractedTaskHint.value = null
         _pendingVoiceCommand.value = null
         _isVoiceConfirmed.value = false
+        isConfirmingVoice = false
         _isVoiceOverlayVisible.value = true
+        speechEngine.reset()
         speechEngine.startListening()
     }
 
@@ -120,11 +127,16 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         _extractedTaskHint.value = null
         _pendingVoiceCommand.value = null
         _isVoiceConfirmed.value = false
+        isConfirmingVoice = false
         conversationContext = null
         speechEngine.reset()
+        if (preferences.isWakeWordEnabled() && preferences.isMasterEnabled()) {
+            WakeWordService.start(app)
+        }
     }
 
     fun confirmPendingVoiceCommand() {
+        if (isConfirmingVoice) return
         val cmd = _pendingVoiceCommand.value ?: return
         val scheduledMillis = cmd.scheduledDateTime.toInstant().toEpochMilli()
         if (scheduledMillis <= System.currentTimeMillis()) {
@@ -135,6 +147,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
             pushToast("TIME ALREADY PASSED // SELECT FUTURE TIME", isError = true)
             return
         }
+        isConfirmingVoice = true
         viewModelScope.launch {
             val result = runCatching {
                 repository.createReminder(
@@ -144,6 +157,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             if (result.isFailure) {
+                isConfirmingVoice = false
                 haptics.pulseError()
                 soundEngine.play(NovaSoundEffect.INTERRUPTED)
                 pushToast(result.exceptionOrNull()?.message?.uppercase() ?: "FAILED TO ARM REMINDER", isError = true)
@@ -158,7 +172,11 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
             _isVoiceOverlayVisible.value = false
             _pendingVoiceCommand.value = null
             _isVoiceConfirmed.value = false
+            isConfirmingVoice = false
             speechEngine.reset()
+            if (preferences.isWakeWordEnabled() && preferences.isMasterEnabled()) {
+                WakeWordService.start(app)
+            }
         }
     }
 
@@ -232,6 +250,22 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                     if (preferences.isTtsEnabled()) app.announcer.speakResponse(msg)
                 } else {
                     val msg = "No active reminder found matching $q."
+                    _voiceClarification.value = msg
+                    haptics.pulseError()
+                    if (preferences.isTtsEnabled()) app.announcer.speakResponse(msg)
+                }
+            }
+
+            NovaIntent.UPDATE_EXISTING -> {
+                val zdt = interp.scheduledDateTime
+                val latest = reminders.value.filter { !it.isCompleted }.maxByOrNull { it.createdAtMillis }
+                if (zdt != null && latest != null) {
+                    updateReminder(latest.id, latest.title, zdt.toInstant().toEpochMilli())
+                    val msg = "Updated ${latest.title} to ${zdt.format(DateTimeFormatter.ofPattern("h:mm a"))}."
+                    _voiceClarification.value = msg
+                    if (preferences.isTtsEnabled()) app.announcer.speakResponse(msg)
+                } else {
+                    val msg = "No active reminder found to update."
                     _voiceClarification.value = msg
                     haptics.pulseError()
                     if (preferences.isTtsEnabled()) app.announcer.speakResponse(msg)

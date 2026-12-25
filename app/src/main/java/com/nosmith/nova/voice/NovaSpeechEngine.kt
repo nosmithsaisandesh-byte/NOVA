@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 sealed interface SpeechState {
     data object Idle : SpeechState
@@ -27,8 +28,9 @@ sealed interface SpeechState {
 }
 
 /**
- * Local-first speech recognition wrapper.
- * Prefers Android's on-device recognizer when available; falls back to offline-preferred platform recognizer.
+ * Local-first speech recognition wrapper with unique session IDs,
+ * automatic fallback from on-device to standard recognizer if offline pack is missing,
+ * and idempotent result delivery.
  */
 class NovaSpeechEngine(private val context: Context) {
 
@@ -36,26 +38,29 @@ class NovaSpeechEngine(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
     private var usingOnDevice: Boolean = false
     private val isSessionActive = AtomicBoolean(false)
+    private val sessionSeq = AtomicLong(0L)
 
     private val _state = MutableStateFlow<SpeechState>(SpeechState.Idle)
     val state: StateFlow<SpeechState> = _state.asStateFlow()
 
     fun startListening() {
         if (!isSessionActive.compareAndSet(false, true)) return
+        val sessionId = sessionSeq.incrementAndGet()
+        startSession(sessionId, allowOnDevice = true)
+    }
+
+    private fun startSession(sessionId: Long, allowOnDevice: Boolean) {
         mainHandler.post {
+            if (sessionId != sessionSeq.get()) return@post
             stopInternal()
-            val onDeviceAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+
+            val onDeviceAvailable = allowOnDevice &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+            val platformAvailable = SpeechRecognizer.isRecognitionAvailable(context)
 
-            val instance = if (onDeviceAvailable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                usingOnDevice = true
-                SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-            } else {
-                usingOnDevice = false
-                SpeechRecognizer.createSpeechRecognizer(context)
-            }
-
-            if (!SpeechRecognizer.isRecognitionAvailable(context) && !onDeviceAvailable) {
+            if (!platformAvailable && !onDeviceAvailable) {
+                isSessionActive.set(false)
                 _state.value = SpeechState.Error(
                     code = SpeechRecognizer.ERROR_CLIENT,
                     message = "No speech recognizer available on this device. Use manual entry."
@@ -63,14 +68,30 @@ class NovaSpeechEngine(private val context: Context) {
                 return@post
             }
 
+            val instance = if (onDeviceAvailable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                usingOnDevice = true
+                runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }.getOrNull()
+                    ?: run {
+                        usingOnDevice = false
+                        SpeechRecognizer.createSpeechRecognizer(context)
+                    }
+            } else {
+                usingOnDevice = false
+                SpeechRecognizer.createSpeechRecognizer(context)
+            }
+
+            val deliveredForSession = AtomicBoolean(false)
+
             instance.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
+                    if (sessionId != sessionSeq.get()) return
                     _state.value = SpeechState.Listening(isOnDevice = usingOnDevice)
                 }
 
                 override fun onBeginningOfSpeech() {}
 
                 override fun onRmsChanged(rmsdB: Float) {
+                    if (sessionId != sessionSeq.get()) return
                     val current = _state.value
                     val normalized = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
                     if (current is SpeechState.Listening) {
@@ -79,15 +100,26 @@ class NovaSpeechEngine(private val context: Context) {
                 }
 
                 override fun onBufferReceived(buffer: ByteArray?) {}
-
                 override fun onEndOfSpeech() {}
 
                 override fun onError(error: Int) {
+                    if (sessionId != sessionSeq.get()) return
+                    if (usingOnDevice && platformAvailable &&
+                        (error == SpeechRecognizer.ERROR_CLIENT ||
+                            error == SpeechRecognizer.ERROR_NETWORK ||
+                            error == 12 || error == 13)
+                    ) {
+                        // Fall back cleanly to standard recognizer with offline preference
+                        startSession(sessionId, allowOnDevice = false)
+                        return
+                    }
                     isSessionActive.set(false)
                     _state.value = SpeechState.Error(error, mapErrorMessage(error))
                 }
 
                 override fun onResults(results: Bundle?) {
+                    if (sessionId != sessionSeq.get()) return
+                    if (!deliveredForSession.compareAndSet(false, true)) return
                     isSessionActive.set(false)
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val best = matches?.firstOrNull()?.trim().orEmpty()
@@ -102,6 +134,7 @@ class NovaSpeechEngine(private val context: Context) {
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
+                    if (sessionId != sessionSeq.get()) return
                     val partial = partialResults
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
@@ -130,19 +163,30 @@ class NovaSpeechEngine(private val context: Context) {
             }
 
             _state.value = SpeechState.Listening(isOnDevice = usingOnDevice)
-            instance.startListening(intent)
+            runCatching { instance.startListening(intent) }.onFailure {
+                if (usingOnDevice && platformAvailable) {
+                    startSession(sessionId, allowOnDevice = false)
+                } else {
+                    isSessionActive.set(false)
+                    _state.value = SpeechState.Error(
+                        SpeechRecognizer.ERROR_CLIENT,
+                        "Unable to start speech recognition."
+                    )
+                }
+            }
         }
     }
 
     fun stopListening() {
         isSessionActive.set(false)
         mainHandler.post {
-            recognizer?.stopListening()
+            runCatching { recognizer?.stopListening() }
         }
     }
 
     fun reset() {
         isSessionActive.set(false)
+        sessionSeq.incrementAndGet()
         mainHandler.post {
             stopInternal()
             _state.value = SpeechState.Idle
