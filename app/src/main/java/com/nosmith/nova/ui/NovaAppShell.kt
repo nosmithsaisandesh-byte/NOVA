@@ -168,7 +168,7 @@ fun NovaAppShell(
                             color = NovaColors.White
                         )
                         Text(
-                            text = "6.0 • TACTICAL REMINDER INSTRUMENT",
+                            text = "V1 • TACTICAL REMINDER INSTRUMENT",
                             style = MaterialTheme.typography.labelSmall,
                             color = NovaColors.SignalRed
                         )

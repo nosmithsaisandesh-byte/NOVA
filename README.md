@@ -6,6 +6,14 @@
 
 ---
 
+## Direct APK Download (Android)
+
+Download the latest installable Android APK directly from GitHub Releases:
+
+- **[Download NOVA v1.0.0.1 APK](https://github.com/nosmithsaisandesh-byte/NOVA/releases/latest/download/NOVA-v1.0.0.1.apk)** (or browse [All Releases](https://github.com/nosmithsaisandesh-byte/NOVA/releases))
+
+---
+
 ## Why NOVA Exists — And Why Big Tech Cannot Listen To You
 
 Most default phone assistants send your microphone audio, transcripts, and daily schedule to cloud servers owned by big corporations.
