@@ -13,8 +13,8 @@ android {
         applicationId = "com.nosmith.nova"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.0.2"
+        versionCode = 4
+        versionName = "1.0.0.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

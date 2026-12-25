@@ -9,7 +9,7 @@
   - Trained on a **1,400-example NOVA reminder dataset** (`1,000` train / `200` validation / `200` **strictly unseen** held-out test utterances with disjoint task phrases).
   - Intents: `CREATE_REMINDER`, `MODIFY_REMINDER`, `DELETE_REMINDER`, `COMPLETE_REMINDER`, `QUERY_REMINDER`, `SET_RECURRENCE`, `CLARIFY_REQUEST`.
   - BIO Slots: `TASK`, `DATE`, `TIME`, `RECURRENCE`, `CONTEXT`, `REF`, `O`.
-  - Exported to ONNX (`nova_intent.onnx`: **27.1 KB**, `nova_slot_tagger.onnx`: **153.1 KB**) and executed on-device via `com.microsoft.onnxruntime:onnxruntime-android:1.20.0`.
+  - Exported to ONNX (`nova_intent.onnx`: **27.1 KB**, `nova_slot_tagger.onnx`: **153.1 KB**) and executed on-device via `com.microsoft.onnxruntime:onnxruntime-android:1.32.0`.
 
 ### Measured Held-Out Benchmark (200 Unseen Test Utterances)
 | Metric | ONNX NLU Model (`onnxruntime`) | Notes |
