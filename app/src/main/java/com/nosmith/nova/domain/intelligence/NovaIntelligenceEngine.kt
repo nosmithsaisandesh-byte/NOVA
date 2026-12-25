@@ -98,7 +98,7 @@ object NovaIntelligenceEngine {
         RegexOption.IGNORE_CASE
     )
     private val COMMAND_INTENT_REGEX = Regex(
-        """^\s*(?:can\s+you\s+|could\s+you\s+|please\s+)?(?:(?:set|create|add|make|schedule|put)\s+(?:me\s+|up\s+)?(?:a\s+)?rem[ia]nd(?:er|ert|ers)?(?:\s+(?:to|for|about|that)\b)?|remind\s+me(?:\s+(?:to|about|that)\b)?|i\s+need\s+to\s+remember(?:\s+(?:to|that)\b)?)\s*""",
+        """^\s*(?:(?:kindly|please)\s+)?(?:(?:i\s+(?:want|need)\s+you\s+to|can\s+you|could\s+you|would\s+you|will\s+you|do\s+one\s+thing)\s+)?(?:(?:kindly|please)\s+)?(?:remember\s+to\s+)?(?:(?:set|create|add|make|schedule|put|keep)\s+(?:me\s+|up\s+|for\s+me\s+)?(?:a\s+|one\s+)?rem(?:ind|idn|aind)(?:ert|ers|er)?(?:\s+(?:that\s+(?:i\s+(?:need|have|must|should)\s+to|i\s+gotta)|to|for|about|that)\b)?|remind\s+me(?:\s+(?:that\s+(?:i\s+(?:need|have|must|should)\s+to|i\s+gotta)|to|about|for|that)\b)?|i\s+(?:need|have|want)\s+to\s+remember(?:\s+(?:to|that)\b)?|don'?t\s+let\s+me\s+forget(?:\s+to)?)\s*""",
         RegexOption.IGNORE_CASE
     )
     private val UPDATE_EXISTING_TIME_REGEX = Regex(
@@ -826,8 +826,8 @@ object NovaIntelligenceEngine {
             .replace(Regex("""\s+"""), " ")
             .trim()
             .replace(Regex("""^[\s.,;:-]+"""), "")
-            .replace(Regex("""^(?:to|for|about|that|my\s+reminder\s+(?:about|for|to))\s+""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""^(?:the|my)\s+""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^(?:to|for|about|that(?:\s+i\s+(?:need|have)\s+to)?|my\s+reminder\s+(?:about|for|to))\s+""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^(?:the)\s+""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""\b(?:please|thanks|thank\s+you)\b[\s.,;!?]*$""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""[\s.,;!?]+$"""), "")
             .trim()

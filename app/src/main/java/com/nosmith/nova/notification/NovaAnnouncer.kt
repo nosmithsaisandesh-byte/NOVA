@@ -130,27 +130,11 @@ class NovaAnnouncer(
     private fun formatSpokenReminder(rawTitle: String): String {
         var clean = rawTitle.trim().trimEnd('.', '!', '?')
         clean = clean.replace(
-            Regex("""^\s*(?:hey\s+|ok\s+|hi\s+)?nova[\s,.:;-]*(?:(?:set|create|add)\s+(?:a\s+)?rem[ia]nd(?:er|ert)?|remind\s+me)?(?:\s+(?:to|for|about))?\s*""", RegexOption.IGNORE_CASE),
+            Regex("""^\s*(?:hey\s+|ok\s+|hi\s+)?(?:nova|innova)[\s,.:;-]*(?:(?:set|create|add)\s+(?:a\s+)?rem[ia]nd(?:er|ert)?|remind\s+me)?(?:\s+(?:to|for|about))?\s*""", RegexOption.IGNORE_CASE),
             ""
         ).trim()
         if (clean.isEmpty()) clean = rawTitle.trim().trimEnd('.', '!', '?')
-        // Convert first-person phrasing ("Carry my books") to natural second-person ("Carry your books")
-        clean = clean
-            .replace(Regex("""\bmy\b""", RegexOption.IGNORE_CASE), "your")
-            .replace(Regex("""\bmine\b""", RegexOption.IGNORE_CASE), "yours")
-        val lower = clean.lowercase(Locale.ROOT)
-        return when {
-            lower == "chores" || lower == "your chores" || lower == "the chores" ->
-                "Do your chores"
-            lower == "deployment" || lower == "your deployment" || lower == "the deployment" ->
-                "Deployment status pending"
-            lower == "business meeting" || lower == "attend business meeting" ->
-                "Attend your business meeting"
-            lower.contains("deployment") && !lower.contains("status") && !lower.contains("pending") &&
-                !lower.contains("review") && !lower.contains("check") ->
-                "$clean. Deployment status pending"
-            else -> clean
-        }
+        return clean
     }
 
     fun testVoice(onFinished: (() -> Unit)? = null) {

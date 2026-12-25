@@ -165,7 +165,7 @@ class NovaIntelligenceEngineTest {
         val dataset = listOf(
             Case("Set a reminder at 6 for business meeting.", "Business meeting", false),
             Case("Remind me to study at 6.", "Study", false),
-            Case("Set a reminder for my business meeting tomorrow.", "Business meeting", false),
+            Case("Set a reminder for my business meeting tomorrow.", "My business meeting", false),
             Case("Remind me to call dad in 20 minutes.", "Call dad", true),
             Case("Remind me to submit the assignment at 8 tonight.", "Submit the assignment", true),
             Case("Remind me every Monday to revise physics.", "Revise physics", false),
