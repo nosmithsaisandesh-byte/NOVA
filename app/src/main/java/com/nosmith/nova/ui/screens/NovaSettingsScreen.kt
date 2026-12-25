@@ -39,7 +39,7 @@ import com.nosmith.nova.ui.theme.NovaColors
 /**
  * Interface 5: Real Functional Settings Screen.
  * Exposes Male/Female Voice Profiles, independent Rate & Pitch sliders,
- * Floating Overlay & Exact Alarm permissions, and HyperOS guidance.
+ * 1-second repeat interval control, Android permissions, and local data wipe.
  */
 @Composable
 fun NovaSettingsScreen(
@@ -80,6 +80,10 @@ fun NovaSettingsScreen(
     onOpenAssistantSettings: () -> Unit,
     onOpenAppInfoSettings: () -> Unit,
     onClearCompleted: () -> Unit,
+    repeatIntervalSeconds: Int = 1,
+    onSelectRepeatInterval: (Int) -> Unit = {},
+    onEmergencySilence: () -> Unit = {},
+    onWipeAllData: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -354,7 +358,7 @@ fun NovaSettingsScreen(
         }
 
         item {
-            NovaSectionHeader(title = "ANDROID & HYPEROS PERMISSIONS")
+            NovaSectionHeader(title = "ANDROID SYSTEM PERMISSIONS")
         }
 
         item {
@@ -377,21 +381,60 @@ fun NovaSettingsScreen(
                     )
                     PermissionRow(
                         title = "EXACT ALARM SCHEDULING",
-                        subtitle = "Required for T-15s beep and 2-minute repeats",
+                        subtitle = "Required for T-15s pre-alert and exact deadline triggers",
                         granted = exactAlarmGranted,
                         onClick = onOpenExactAlarmSettings
                     )
                     ActionSettingRow(
                         title = "DEFAULT DIGITAL ASSISTANT",
-                        subtitle = "Select NOVA so long-press power button launches NOVA",
+                        subtitle = "Select NOVA as your Android system digital assistant",
                         actionLabel = "CONFIGURE",
                         onClick = onOpenAssistantSettings
                     )
                     ActionSettingRow(
-                        title = "HYPEROS AUTOSTART & BATTERY",
-                        subtitle = "Set Battery saver to No restrictions & enable Autostart",
+                        title = "BATTERY & BACKGROUND EXECUTION",
+                        subtitle = "Allow unrestricted background activity for reliable alerts",
                         actionLabel = "APP INFO",
                         onClick = onOpenAppInfoSettings
+                    )
+                }
+            }
+        }
+
+        item {
+            NovaSectionHeader(title = "REPEAT & EMERGENCY CONTROLS")
+        }
+
+        item {
+            NovaHudFrame(
+                borderColor = NovaColors.BorderDim,
+                containerColor = NovaColors.Graphite,
+                showScanlines = false
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val options = listOf(1, 2, 5, 15)
+                    val idx = options.indexOf(repeatIntervalSeconds).let { if (it >= 0) it else 0 }
+                    Text(
+                        text = "POST-SPEECH REPEAT GAP (DEFAULT: 1S)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
+                    )
+                    NovaStretchySegmentedBar(
+                        options = listOf("1S", "2S", "5S", "15S"),
+                        selectedIndex = idx,
+                        onSelect = { i -> onSelectRepeatInterval(options[i]) },
+                        haptics = haptics
+                    )
+                    ActionSettingRow(
+                        title = "EMERGENCY SILENCE",
+                        subtitle = "Immediately stop active alert speech, sound & haptics",
+                        actionLabel = "SILENCE",
+                        onClick = onEmergencySilence
                     )
                 }
             }

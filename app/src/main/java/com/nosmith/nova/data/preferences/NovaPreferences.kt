@@ -61,6 +61,11 @@ class NovaPreferences(context: Context) {
     private val _ttsVoiceName = MutableStateFlow(prefs.getString(KEY_TTS_VOICE_NAME, null))
     val ttsVoiceName: StateFlow<String?> = _ttsVoiceName.asStateFlow()
 
+    private val _repeatIntervalSeconds = MutableStateFlow(
+        prefs.getInt(KEY_REPEAT_INTERVAL_SECONDS, DEFAULT_REPEAT_INTERVAL_SECONDS).coerceIn(1, 120)
+    )
+    val repeatIntervalSeconds: StateFlow<Int> = _repeatIntervalSeconds.asStateFlow()
+
     fun isMasterEnabled(): Boolean = _masterEnabled.value
     fun setMasterEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_MASTER_ENABLED, enabled).apply()
@@ -145,7 +150,32 @@ class NovaPreferences(context: Context) {
         _ttsVoiceName.value = voiceName
     }
 
+    fun getRepeatIntervalSeconds(): Int = _repeatIntervalSeconds.value
+    fun setRepeatIntervalSeconds(seconds: Int) {
+        val clamped = seconds.coerceIn(1, 120)
+        prefs.edit().putInt(KEY_REPEAT_INTERVAL_SECONDS, clamped).apply()
+        _repeatIntervalSeconds.value = clamped
+    }
+
+    fun clearAll() {
+        prefs.edit().clear().apply()
+        _masterEnabled.value = true
+        _wakeWordEnabled.value = false
+        _ttsEnabled.value = true
+        _sfxEnabled.value = true
+        _sfxVolume.value = 0.85f
+        _hapticsEnabled.value = true
+        _hapticIntensity.value = 0.85f
+        _reducedMotion.value = false
+        _ttsVoiceProfile.value = NovaVoiceProfile.MALE_COMPOSED
+        _ttsSpeechRate.value = NovaVoiceProfile.MALE_COMPOSED.defaultRate
+        _ttsPitch.value = NovaVoiceProfile.MALE_COMPOSED.defaultPitch
+        _ttsVoiceName.value = null
+        _repeatIntervalSeconds.value = DEFAULT_REPEAT_INTERVAL_SECONDS
+    }
+
     companion object {
+        const val DEFAULT_REPEAT_INTERVAL_SECONDS = 1
         private const val KEY_MASTER_ENABLED = "master_enabled"
         private const val KEY_WAKE_WORD_ENABLED = "wake_word_enabled"
         private const val KEY_TTS_ENABLED = "tts_enabled"
@@ -158,5 +188,6 @@ class NovaPreferences(context: Context) {
         private const val KEY_TTS_SPEECH_RATE = "tts_speech_rate"
         private const val KEY_TTS_PITCH = "tts_pitch"
         private const val KEY_TTS_VOICE_NAME = "tts_voice_name"
+        private const val KEY_REPEAT_INTERVAL_SECONDS = "repeat_interval_seconds"
     }
 }

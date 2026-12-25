@@ -32,7 +32,7 @@ class NovaAlertService : Service() {
     private var lastAnnouncementKey: String? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP_ALERT) {
+        if (intent?.action == ACTION_STOP_ALERT || intent?.action == ACTION_EMERGENCY_SILENCE) {
             stopChimeAndTts()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -123,13 +123,17 @@ class NovaAlertService : Service() {
                             waited += 120L
                         }
                     }
-                    // Wait 12 seconds between continuous voice repeats (checking cancellation each second)
-                    for (sec in 0 until 12) {
+                    // Wait configured silence gap AFTER playback completion (default: 1 second)
+                    val gapMillis = app.preferences.getRepeatIntervalSeconds().coerceIn(1, 120) * 1_000L
+                    var elapsed = 0L
+                    while (elapsed < gapMillis) {
                         val check = app.database.reminderDao().getById(reminderId)
                         if (check == null || check.isCompleted || !check.isEnabled || !app.preferences.isMasterEnabled()) {
                             return@launch
                         }
-                        delay(1_000L)
+                        val step = minOf(200L, gapMillis - elapsed)
+                        delay(step)
+                        elapsed += step
                     }
                     app.haptics.pulseRepeatAlarm(entity.repeatCount)
                 }
@@ -179,6 +183,7 @@ class NovaAlertService : Service() {
     companion object {
         const val ACTION_START_ALERT = "com.nosmith.nova.action.START_ALERT_SERVICE"
         const val ACTION_STOP_ALERT = "com.nosmith.nova.action.STOP_ALERT_SERVICE"
+        const val ACTION_EMERGENCY_SILENCE = "com.nosmith.nova.action.EMERGENCY_SILENCE"
 
         fun start(context: Context, reminderId: Long, phase: AlarmPhase) {
             val intent = Intent(context, NovaAlertService::class.java).apply {

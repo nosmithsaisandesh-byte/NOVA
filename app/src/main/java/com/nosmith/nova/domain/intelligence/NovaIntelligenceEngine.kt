@@ -132,6 +132,25 @@ object NovaIntelligenceEngine {
         RegexOption.IGNORE_CASE
     )
 
+    /**
+     * Splits and interprets multiple reminders in a single utterance
+     * (e.g. "Remind me to study at 6 PM and call mom at 8 PM").
+     */
+    fun interpretAll(
+        rawText: String,
+        now: ZonedDateTime = ZonedDateTime.now(ZoneId.systemDefault()),
+        activeContext: VoiceConversationContext? = null,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<IntelligenceTurnResult> {
+        val parts = rawText.split(Regex("""\s+(?:and\s+also|and\s+(?=remind|set|call|buy|take|check)|then)\s+""", RegexOption.IGNORE_CASE))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        if (parts.size <= 1) {
+            return listOf(interpret(rawText, now, activeContext, nowMillis))
+        }
+        return parts.map { part -> interpret(part, now, null, nowMillis) }
+    }
+
     fun interpret(
         rawText: String,
         now: ZonedDateTime = ZonedDateTime.now(ZoneId.systemDefault()),

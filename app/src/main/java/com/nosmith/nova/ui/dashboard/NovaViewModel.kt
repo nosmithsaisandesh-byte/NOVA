@@ -53,6 +53,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     val ttsSpeechRate: StateFlow<Float> = preferences.ttsSpeechRate
     val ttsPitch: StateFlow<Float> = preferences.ttsPitch
     val ttsVoiceName: StateFlow<String?> = preferences.ttsVoiceName
+    val repeatIntervalSeconds: StateFlow<Int> = preferences.repeatIntervalSeconds
     val speechState: StateFlow<SpeechState> = speechEngine.state
 
     private val _isVoiceOverlayVisible = MutableStateFlow(false)
@@ -471,6 +472,23 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     fun testVoice() {
         haptics.pulseButtonPress()
         app.announcer.testVoice()
+    }
+
+    fun setRepeatIntervalSeconds(seconds: Int) {
+        haptics.pulseTick()
+        preferences.setRepeatIntervalSeconds(seconds)
+        pushToast("REPEAT GAP SET TO ${seconds}S")
+    }
+
+    fun emergencySilence() {
+        haptics.cancel()
+        app.soundEngine.stop()
+        app.announcer.stop()
+        val intent = android.content.Intent(app, com.nosmith.nova.scheduler.NovaAlertService::class.java).apply {
+            action = com.nosmith.nova.scheduler.NovaAlertService.ACTION_EMERGENCY_SILENCE
+        }
+        runCatching { app.startService(intent) }
+        pushToast("EMERGENCY SILENCE EXECUTED")
     }
 
     fun canScheduleExactAlarms(): Boolean = app.scheduler.canScheduleExactAlarms()

@@ -101,7 +101,7 @@ class NovaNotificationManager(private val context: Context) {
 
         val statusLine = when (phase) {
             AlarmPhase.PRE_ALERT -> "DUE AT $formattedTime • PREPARE"
-            AlarmPhase.MAIN_ALERT -> "DUE $formattedTime • REPEATING EVERY 2M"
+            AlarmPhase.MAIN_ALERT -> "DUE $formattedTime • REPEATING"
             AlarmPhase.REPEAT_ALERT -> "DUE $formattedTime • REPEAT #${reminder.repeatCount} • HOLD DONE TO STOP"
         }
 

@@ -628,3 +628,97 @@ fun NovaSkeletonCard(
         )
     }
 }
+
+enum class NovaQuestHeader(val label: String) {
+    QUEST_RECEIVED("[ SYSTEM // QUEST RECEIVED ]"),
+    NEW_REMINDER("[ SYSTEM // NEW REMINDER ]"),
+    OBJECTIVE_UPDATED("[ SYSTEM // OBJECTIVE UPDATED ]"),
+    QUEST_COMPLETED("[ SYSTEM // QUEST COMPLETED ]"),
+    SYSTEM_ALERT("[ SYSTEM // ALERT ]")
+}
+
+/**
+ * Original Solo Leveling-inspired system quest/status card for NOVA.
+ * Features animated red border construction, corner brackets, glowing progress bar,
+ * dynamic text decoding, and subtle scanlines.
+ */
+@Composable
+fun NovaSystemQuestCard(
+    header: NovaQuestHeader,
+    objectiveTitle: String,
+    subtitle: String,
+    progress: Float,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit = {}
+) {
+    val reducedMotion = rememberReducedMotion()
+    val borderReveal = remember { Animatable(if (reducedMotion) 1f else 0f) }
+
+    LaunchedEffect(objectiveTitle, reducedMotion) {
+        if (!reducedMotion) {
+            borderReveal.snapTo(0f)
+            borderReveal.animateTo(1f, animationSpec = NovaMotion.fastTween(360))
+        } else {
+            borderReveal.snapTo(1f)
+        }
+    }
+
+    val p = borderReveal.value
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color(0xFF0A0A0A))
+            .drawWithContent {
+                drawContent()
+                val w = size.width
+                val h = size.height
+                val stroke = 1.4.dp.toPx()
+                // Animated red perimeter construction
+                drawLine(NovaColors.SignalRed, Offset(0f, 0f), Offset(w * p, 0f), stroke)
+                drawLine(NovaColors.SignalRed, Offset(w, h), Offset(w * (1f - p), h), stroke)
+                drawLine(NovaColors.DeepRed, Offset(0f, 0f), Offset(0f, h * p), stroke)
+                drawLine(NovaColors.DeepRed, Offset(w, h), Offset(w, h * (1f - p)), stroke)
+                // Corner brackets
+                val b = 12.dp.toPx()
+                val bStroke = 2.2.dp.toPx()
+                drawLine(NovaColors.White, Offset(0f, 0f), Offset(b, 0f), bStroke)
+                drawLine(NovaColors.White, Offset(0f, 0f), Offset(0f, b), bStroke)
+                drawLine(NovaColors.White, Offset(w, h), Offset(w - b, h), bStroke)
+                drawLine(NovaColors.White, Offset(w, h), Offset(w, h - b), bStroke)
+            }
+            .padding(14.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            NovaTextDecoder(
+                text = header.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = NovaColors.SignalRed,
+                decodeKey = objectiveTitle
+            )
+            Text(
+                text = objectiveTitle,
+                style = MaterialTheme.typography.titleLarge,
+                color = NovaColors.White
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = NovaColors.Muted
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(NovaColors.Graphite)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .height(4.dp)
+                        .background(NovaColors.SignalRed)
+                )
+            }
+            content()
+        }
+    }
+}
