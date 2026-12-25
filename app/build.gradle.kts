@@ -13,16 +13,16 @@ android {
         applicationId = "com.nosmith.nova"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.0.0.3"
+        versionCode = 5
+        versionName = "1.0.0.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -83,7 +83,6 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
-    implementation(libs.onnxruntime.android)
 
     implementation(libs.kotlinx.coroutines.android)
 

@@ -392,6 +392,16 @@ def main():
     intent_path.write_bytes(intent_onnx.SerializeToString())
     slot_path.write_bytes(slot_onnx.SerializeToString())
 
+    # Also export exact trained float32 weights for zero-JNI, zero-.so pure-Kotlin inference
+    # (avoids OEM "security reinforcement" warnings on older/HyperOS devices while keeping identical outputs)
+    weights_payload = {
+        "intent_coef": intent_clf.coef_.astype(np.float32).round(6).tolist(),
+        "intent_intercept": intent_clf.intercept_.astype(np.float32).round(6).tolist(),
+        "slot_coef": slot_clf.coef_.astype(np.float32).round(6).tolist(),
+        "slot_intercept": slot_clf.intercept_.astype(np.float32).round(6).tolist(),
+    }
+    (assets_dir / "nova_nlu_weights.json").write_text(json.dumps(weights_payload))
+
     metadata = {
         "intents": INTENTS,
         "bio_tags": BIO_TAGS,
