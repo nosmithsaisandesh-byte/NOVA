@@ -134,6 +134,13 @@ class ReminderAlertActivity : ComponentActivity() {
                                             app.repository.terminateReminder(id)
                                             finish()
                                         }
+                                    },
+                                    onSnoozeAlert = { id, mins ->
+                                        lifecycleScope.launch {
+                                            app.repository.snoozeReminder(id, mins)
+                                            app.soundEngine.play(com.nosmith.nova.audio.NovaSoundEffect.SNOOZE)
+                                            finish()
+                                        }
                                     }
                                 )
                             } else {

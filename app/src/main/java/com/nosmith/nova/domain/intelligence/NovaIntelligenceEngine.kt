@@ -164,7 +164,9 @@ object NovaIntelligenceEngine {
         rawText: String,
         now: ZonedDateTime = ZonedDateTime.now(ZoneId.systemDefault()),
         activeContext: VoiceConversationContext? = null,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        assistantName: String = "NOVA",
+        wakePhrase: String = "Hey NOVA"
     ): IntelligenceTurnResult {
         val trimmed = rawText.trim()
         if (trimmed.isEmpty()) {
@@ -181,7 +183,10 @@ object NovaIntelligenceEngine {
             )
         }
 
-        if (WAKE_ONLY_REGEX.matches(trimmed)) {
+        val dynamicWakeOnly = buildWakeOnlyRegex(assistantName, wakePhrase)
+        val dynamicWakePrefix = buildWakePrefixRegex(assistantName, wakePhrase)
+
+        if (dynamicWakeOnly.matches(trimmed)) {
             return IntelligenceTurnResult(
                 InterpretedReminderRequest(
                     rawRequest = rawText,
@@ -193,9 +198,9 @@ object NovaIntelligenceEngine {
             )
         }
 
-        val wakeMatch = WAKE_PREFIX_REGEX.find(trimmed)
+        val wakeMatch = dynamicWakePrefix.find(trimmed)
         val extractedWake = wakeMatch?.value?.trim()?.ifEmpty { null }
-        val withoutWake = trimmed.replace(WAKE_PREFIX_REGEX, "").trim()
+        val withoutWake = trimmed.replace(dynamicWakePrefix, "").trim()
         val validContext = activeContext?.takeUnless { it.isExpired(nowMillis) }
 
         // Handle active multi-turn follow-up or correction first if applicable
@@ -526,7 +531,38 @@ object NovaIntelligenceEngine {
         now: ZonedDateTime,
         nowMillis: Long
     ): IntelligenceTurnResult {
-        var working = withoutWake.replace(COMMAND_INTENT_REGEX, "").trim()
+        // Support Telugu/Hindi relative & date markers cleanly
+        var normalizedText = withoutWake
+            .replace(Regex("""\b(\d+)\s+నిమిషాల్లో\b"""), "in $1 minutes")
+            .replace(Regex("""\b(\d+)\s+గంటల్లో\b"""), "in $1 hours")
+            .replace("రేపు", "tomorrow")
+            .replace("ఈరోజు", "today")
+            .replace(Regex("""\s*గుర్తు\s*చేయి\s*"""), " ")
+            .replace(Regex("""\b(\d+)\s+मिनट\s*में\b"""), "in $1 minutes")
+            .replace(Regex("""\b(\d+)\s+घंटे\s*में\b"""), "in $1 hours")
+            .replace("कल", "tomorrow")
+            .replace("आज", "today")
+            .replace(Regex("""\s*याद\s*दिलाना\s*"""), " ")
+            .trim()
+
+        // Third-person reminder normalization (only when NOT a first-person "remind me" command):
+        // "Remind my grandmother I love her at 6" -> "Tell my grandmother I love her at 6"
+        val isFirstPersonCmd = COMMAND_INTENT_REGEX.containsMatchIn(normalizedText)
+        val thirdPersonMatch = if (!isFirstPersonCmd) {
+            Regex(
+                """^\s*(?:please\s+)?remind\s+(my\s+\w+|your\s+\w+|amma|mom|dad|mother|father|sister|brother|grandmother|grandfather|friend)\s+(?:that\s+)?(.+)$""",
+                RegexOption.IGNORE_CASE
+            ).find(normalizedText)
+        } else {
+            null
+        }
+        var working = if (thirdPersonMatch != null) {
+            val recipient = thirdPersonMatch.groupValues[1].trim()
+            val message = thirdPersonMatch.groupValues[2].trim()
+            "Tell $recipient $message"
+        } else {
+            normalizedText.replace(COMMAND_INTENT_REGEX, "").trim()
+        }
         if (working.isEmpty()) {
             return IntelligenceTurnResult(
                 InterpretedReminderRequest(
@@ -830,9 +866,41 @@ object NovaIntelligenceEngine {
                 contextNote = contextNote,
                 confidence = 0.96f,
                 isComplete = true,
-                spokenResponse = "Reminder set for $extractedTask at ${formatSpokenTime(zdt)}."
+                spokenResponse = NovaOnnxNluEngine.buildPerspectiveTexts(
+                    originalTranscript = rawText,
+                    storedTask = extractedTask,
+                    formattedTime = formatSpokenTime(zdt)
+                ).assistantConfirmation
             ),
             null
+        )
+    }
+
+    private fun buildWakeOnlyRegex(assistantName: String, wakePhrase: String): Regex {
+        val wakeEsc = Regex.escape(wakePhrase.trim()).replace("\\ ", "\\s+")
+        val nameEsc = Regex.escape(assistantName.trim()).replace("\\ ", "\\s+")
+        val aliases = if (assistantName.equals("NOVA", ignoreCase = true)) {
+            "|nova|innova|in[\\s-]+nova"
+        } else {
+            ""
+        }
+        return Regex(
+            """^\s*(?:$wakeEsc|(?:(?:hey|ok|okay|hi)[\s,]+)?(?:$nameEsc$aliases))[\s,.:;!?]*$""",
+            RegexOption.IGNORE_CASE
+        )
+    }
+
+    private fun buildWakePrefixRegex(assistantName: String, wakePhrase: String): Regex {
+        val wakeEsc = Regex.escape(wakePhrase.trim()).replace("\\ ", "\\s+")
+        val nameEsc = Regex.escape(assistantName.trim()).replace("\\ ", "\\s+")
+        val aliases = if (assistantName.equals("NOVA", ignoreCase = true)) {
+            "|nova|innova|in[\\s-]+nova"
+        } else {
+            ""
+        }
+        return Regex(
+            """^\s*(?:$wakeEsc|(?:(?:hey|ok|okay|hi)[\s,]+)?(?:$nameEsc$aliases))\b[\s,.:;-]*""",
+            RegexOption.IGNORE_CASE
         )
     }
 

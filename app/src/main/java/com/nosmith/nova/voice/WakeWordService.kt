@@ -35,10 +35,20 @@ class WakeWordService : Service() {
     @Volatile
     private var isStopping = false
 
-    private val strictNovaRegex = Regex(
-        pattern = """\b(?:(?:hey|ok|okay|hi)[\s,]+)?(?:nova|innova|in\s+nova)\b""",
-        options = setOf(RegexOption.IGNORE_CASE)
-    )
+    private fun buildStrictWakeRegex(): Regex {
+        val app = applicationContext as NovaApplication
+        val wake = Regex.escape(app.preferences.getWakePhrase().trim()).replace("\\ ", "\\s+")
+        val name = Regex.escape(app.preferences.getAssistantName().trim()).replace("\\ ", "\\s+")
+        val defaultAliases = if (app.preferences.getAssistantName().equals("NOVA", ignoreCase = true)) {
+            "|nova|innova|in\\s+nova"
+        } else {
+            ""
+        }
+        return Regex(
+            pattern = """\b(?:$wake|(?:hey|ok|okay|hi)[\s,]+$name|$name$defaultAliases)\b""",
+            options = setOf(RegexOption.IGNORE_CASE)
+        )
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -106,7 +116,8 @@ class WakeWordService : Service() {
 
             override fun onPartialResults(partialResults: Bundle?) {
                 val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-                if (matches.any { strictNovaRegex.containsMatchIn(it) }) {
+                val regex = buildStrictWakeRegex()
+                if (matches.any { regex.containsMatchIn(it) }) {
                     mainHandler.removeCallbacks(timeoutRunnable)
                     Log.i("NovaWakeWord", "Strict wake word verified on partial: ${matches.firstOrNull()}")
                     triggerActivatedOverlay()
@@ -116,11 +127,12 @@ class WakeWordService : Service() {
             override fun onResults(results: Bundle?) {
                 mainHandler.removeCallbacks(timeoutRunnable)
                 val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-                if (matches.any { strictNovaRegex.containsMatchIn(it) }) {
+                val regex = buildStrictWakeRegex()
+                if (matches.any { regex.containsMatchIn(it) }) {
                     Log.i("NovaWakeWord", "Strict wake word verified: ${matches.firstOrNull()}")
                     triggerActivatedOverlay()
                 } else {
-                    Log.d("NovaWakeWord", "Rejected non-NOVA speech: ${matches.firstOrNull()}")
+                    Log.d("NovaWakeWord", "Rejected non-matching speech: ${matches.firstOrNull()}")
                     finishVerificationAndResume()
                 }
             }

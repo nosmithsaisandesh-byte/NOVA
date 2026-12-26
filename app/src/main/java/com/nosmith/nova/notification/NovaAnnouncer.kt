@@ -70,6 +70,8 @@ class NovaAnnouncer(
     private val isSpeaking = AtomicBoolean(false)
     private var pendingMessage: String? = null
     private var pendingCallback: (() -> Unit)? = null
+    private var lastSpokenPhrase: String = ""
+    private var lastSpokenAtMillis: Long = 0L
 
     fun warmup(onReady: (() -> Unit)? = null) {
         if (tts != null && isReady.get()) {
@@ -208,8 +210,17 @@ class NovaAnnouncer(
 
     private fun configureEngine() {
         val engine = tts ?: return
-        val defaultLocale = Locale.getDefault()
-        engine.language = if (defaultLocale.language == "en") defaultLocale else Locale.US
+        val selectedLang = preferences.getLanguage()
+        val targetLocale = selectedLang.tag?.let { Locale.forLanguageTag(it) } ?: run {
+            val def = Locale.getDefault()
+            if (def.language in setOf("en", "te", "hi")) def else Locale.US
+        }
+        val avail = runCatching { engine.isLanguageAvailable(targetLocale) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        if (avail >= TextToSpeech.LANG_AVAILABLE) {
+            engine.language = targetLocale
+        } else if (selectedLang.tag == null) {
+            engine.language = Locale.US
+        }
         engine.setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ALARM)
@@ -218,7 +229,17 @@ class NovaAnnouncer(
         )
         engine.setSpeechRate(preferences.getTtsSpeechRate().coerceIn(0.65f, 1.20f))
         engine.setPitch(preferences.getTtsPitch().coerceIn(0.80f, 1.15f))
-        selectProfileVoice(engine)
+        if (targetLocale.language == "en") {
+            selectProfileVoice(engine)
+        }
+    }
+
+    fun isLanguageSupported(language: com.nosmith.nova.domain.model.NovaLanguage): Boolean {
+        val tag = language.tag ?: return true
+        val engine = tts ?: return false
+        val avail = runCatching { engine.isLanguageAvailable(Locale.forLanguageTag(tag)) }
+            .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        return avail >= TextToSpeech.LANG_AVAILABLE
     }
 
     private fun selectProfileVoice(engine: TextToSpeech) {
@@ -273,10 +294,27 @@ class NovaAnnouncer(
             onFinished?.invoke()
             return
         }
+        val nowMs = System.currentTimeMillis()
+        // Deduplicate rapid double-triggers of the exact same utterance within 800ms
+        if (phrase == lastSpokenPhrase && nowMs - lastSpokenAtMillis < 800L && isSpeaking.get()) {
+            onFinished?.invoke()
+            return
+        }
+        lastSpokenPhrase = phrase
+        lastSpokenAtMillis = nowMs
         if (isSpeaking.get()) {
             engine.stop()
         }
         configureEngine()
+        val selectedLang = preferences.getLanguage()
+        if (selectedLang.tag != null && !isLanguageSupported(selectedLang)) {
+            // Never silently read Telugu/Hindi text with an unrelated English voice
+            val hasNonAscii = phrase.any { it.code > 127 }
+            if (hasNonAscii) {
+                onFinished?.invoke()
+                return
+            }
+        }
         val utteranceId = "nova_${System.currentTimeMillis()}"
         isSpeaking.set(true)
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {

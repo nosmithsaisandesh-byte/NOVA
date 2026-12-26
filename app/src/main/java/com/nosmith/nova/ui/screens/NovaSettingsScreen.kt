@@ -14,14 +14,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.nosmith.nova.NovaApplication
+import com.nosmith.nova.domain.model.NovaLanguage
 import com.nosmith.nova.haptics.NovaHapticsEngine
 import com.nosmith.nova.notification.NovaTtsVoiceOption
 import com.nosmith.nova.notification.NovaVoiceAudit
@@ -84,6 +90,14 @@ fun NovaSettingsScreen(
     onSelectRepeatInterval: (Int) -> Unit = {},
     onEmergencySilence: () -> Unit = {},
     onWipeAllData: () -> Unit = {},
+    assistantName: String = "NOVA",
+    wakePhrase: String = "Hey NOVA",
+    language: NovaLanguage = NovaLanguage.AUTO,
+    isLanguageTtsReady: (NovaLanguage) -> Boolean = { true },
+    onUpdateAssistantName: (String) -> Unit = {},
+    onUpdateWakePhrase: (String) -> Unit = {},
+    onResetIdentity: () -> Unit = {},
+    onSelectLanguage: (NovaLanguage) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -98,6 +112,130 @@ fun NovaSettingsScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item {
+            NovaSectionHeader(title = "ASSISTANT IDENTITY & WAKE CALL")
+        }
+
+        item {
+            var draftName by remember(assistantName) { mutableStateOf(assistantName) }
+            var draftWake by remember(wakePhrase) { mutableStateOf(wakePhrase) }
+            NovaHudFrame(
+                borderColor = NovaColors.SignalRed,
+                containerColor = NovaColors.Graphite,
+                showScanlines = false
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "ASSISTANT DISPLAY NAME",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
+                    )
+                    OutlinedTextField(
+                        value = draftName,
+                        onValueChange = { draftName = it },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = NovaColors.SignalRed,
+                            unfocusedBorderColor = NovaColors.BorderDim,
+                            focusedTextColor = NovaColors.White,
+                            unfocusedTextColor = NovaColors.White
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = "CUSTOM WAKE PHRASE (INDEPENDENT OF NAME)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
+                    )
+                    OutlinedTextField(
+                        value = draftWake,
+                        onValueChange = { draftWake = it },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = NovaColors.SignalRed,
+                            unfocusedBorderColor = NovaColors.BorderDim,
+                            focusedTextColor = NovaColors.White,
+                            unfocusedTextColor = NovaColors.White
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .border(1.dp, NovaColors.SignalRed)
+                                .background(NovaColors.TrueBlack)
+                                .clickable {
+                                    onUpdateAssistantName(draftName)
+                                    onUpdateWakePhrase(draftWake)
+                                }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("SAVE IDENTITY", style = MaterialTheme.typography.labelLarge, color = NovaColors.White)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .border(1.dp, NovaColors.BorderDim)
+                                .background(NovaColors.TrueBlack)
+                                .clickable { onResetIdentity() }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("RESET DEFAULT", style = MaterialTheme.typography.labelLarge, color = NovaColors.Muted)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            NovaSectionHeader(title = "SPEECH & TTS LANGUAGE")
+        }
+
+        item {
+            val langs = remember { NovaLanguage.entries }
+            val selectedIdx = langs.indexOf(language).coerceAtLeast(0)
+            val langReady = isLanguageTtsReady(language)
+            NovaHudFrame(
+                borderColor = NovaColors.BorderDim,
+                containerColor = NovaColors.Graphite,
+                showScanlines = false
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    NovaStretchySegmentedBar(
+                        options = langs.map { it.nativeLabel },
+                        selectedIndex = selectedIdx,
+                        onSelect = { idx -> onSelectLanguage(langs[idx]) },
+                        haptics = haptics
+                    )
+                    Text(
+                        text = if (langReady || language == NovaLanguage.AUTO) {
+                            "ACTIVE: ${language.displayName} • TTS VOICE AVAILABLE"
+                        } else {
+                            "${language.displayName} TTS VOICE PACK MISSING — INSTALL IN SPEECH SETTINGS"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (langReady || language == NovaLanguage.AUTO) NovaColors.Muted else NovaColors.SignalRed
+                    )
+                }
+            }
+        }
+
         item {
             NovaSectionHeader(title = "SYSTEM_CONFIG.exe", trailing = "LOCAL ONLY")
         }

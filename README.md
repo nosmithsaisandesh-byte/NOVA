@@ -10,7 +10,7 @@
 
 Download the latest installable Android APK directly from GitHub Releases:
 
-- **[Download NOVA v1.0.0.4 APK](https://github.com/nosmithsaisandesh-byte/NOVA/releases/latest/download/NOVA-v1.0.0.4.apk)** (Android 8.0–16 / 2018+ compatible, universal lightweight build, or browse [All Releases](https://github.com/nosmithsaisandesh-byte/NOVA/releases))
+- **[Download NOVA v1.1.0 APK](https://github.com/nosmithsaisandesh-byte/NOVA/releases/latest)** (Android 8.0–16 / API 26–36 compatible, universal lightweight build, or browse [All Releases](https://github.com/nosmithsaisandesh-byte/NOVA/releases))
 
 ---
 
@@ -35,7 +35,18 @@ Most default phone assistants send your microphone audio, transcripts, and daily
 - **Persistent Voice Repeat Loop**: Announces `"Reminder. <Task>."` and repeats cleanly after a configurable post-speech silence gap (**1 second default**) until you hold **DONE** or **TERMINATE**.
 - **Exact Alarm Scheduling**: Uses `AlarmManager.setAlarmClock()` with reboot, timezone, and process-death recovery.
 - **Hold-to-Complete & Hold-to-Terminate**: Progressive red fill with synchronized haptics; releasing early cancels safely with impact shake.
-- **Cyberpunk HUD & Particle-Morph Boot**: Pure `#050505` / `#FF263D` industrial UI, Radial + Wheel time pickers, Solo Leveling-inspired System Quest cards, and custom synthesized hardware SFX.
+- **Cyberpunk HUD & Particle-Morph Boot**: Pure `#050505` / `#FF263D` industrial UI, Radial + Wheel time pickers, Solo Leveling-inspired System Quest cards, reactive `NovaVoiceOrb`, and custom synthesized hardware SFX.
+- **Custom Assistant Identity (NOVA 1.1 Overdrive)**: Rename the assistant (`NOVA` by default) and customize its wake phrase (`Hey NOVA` by default) independently without leaking the assistant name into reminder titles.
+- **Perspective-Aware Reminder Grammar**: Converts third-person/possessive requests (e.g., `"Remind my grandmother I love her at 6"` -> task `"Tell my grandmother I love her"`, alarm `"Reminder. Tell your grandmother you love her."`).
+- **Snooze ("REMIND ME LATER")**: Snooze active or upcoming alerts for `5`, `10`, `15`, `20`, `25`, or `30` minutes (`10` min default), cancelling active repeats cleanly and persisting across reboots.
+- **Multilingual Voice Support**: Select Auto, English (India), Telugu (`te-IN`), or Hindi (`hi-IN`) in Settings, with mixed-language phrasing preserved.
+
+---
+
+## Android 11 & Language Pack Notes
+
+- **Android 11 (API 30) Compatibility**: `SpeechRecognizer` is created and managed strictly on the main thread, and on-device recognizer APIs introduced in Android 12 (API 31+) are guarded behind `@RequiresApi(31)` checks so Android 11 devices use standard `SpeechRecognizer.createSpeechRecognizer(context)` safely without crashes.
+- **Language Pack Limitations**: Offline Telugu (`te-IN`) and Hindi (`hi-IN`) speech recognition and TTS depend on the device's installed Google/system speech and TTS voice packs. If a selected language pack is missing on the device, NOVA discloses the missing pack instead of silently failing.
 
 ---
 

@@ -219,13 +219,13 @@ class NovaIntelligenceEngineTest {
         assertEquals("Reviewing deployment", results[0].cleanTaskTitle)
         assertEquals(7, results[0].scheduledTime?.hour)
         assertEquals(30, results[0].scheduledTime?.minute)
-        assertEquals("Reminder set for Reviewing deployment at 7:30 AM.", results[0].spokenResponse)
+        assertEquals("I'll remind you to reviewing deployment at 7:30 AM.", results[0].spokenResponse)
 
         // Case 2
         assertTrue(results[1].isComplete)
         assertEquals("Study", results[1].cleanTaskTitle)
         assertEquals(18, results[1].scheduledTime?.hour)
-        assertEquals("Reminder set for Study at 6 PM.", results[1].spokenResponse)
+        assertEquals("I'll remind you to study at 6 PM.", results[1].spokenResponse)
 
         // Case 3
         assertFalse(results[2].isComplete)
@@ -242,7 +242,7 @@ class NovaIntelligenceEngineTest {
         assertEquals("Review deployment", results[4].cleanTaskTitle)
         assertEquals(7, results[4].scheduledTime?.hour)
         assertEquals(30, results[4].scheduledTime?.minute)
-        assertEquals("Reminder set for Review deployment at 7:30 AM.", results[4].spokenResponse)
+        assertEquals("I'll remind you to review deployment at 7:30 AM.", results[4].spokenResponse)
         assertFalse(results[4].cleanTaskTitle!!.contains("Innova", ignoreCase = true))
     }
 }

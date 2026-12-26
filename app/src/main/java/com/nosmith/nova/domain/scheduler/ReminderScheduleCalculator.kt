@@ -109,6 +109,18 @@ object ReminderScheduleCalculator {
                     computeNextRepeatPlan(maxOf(scheduledAt, lastFiredOrScheduled), nowMillis)
                 }
             }
+            RepeatState.SNOOZED -> {
+                val target = reminder.nextAlertAtMillis ?: (nowMillis + 1_000L)
+                if (nowMillis >= target) {
+                    ScheduledAlarmPlan(
+                        phase = AlarmPhase.MAIN_ALERT,
+                        triggerAtMillis = nowMillis + 1_000L,
+                        nextRepeatState = RepeatState.SNOOZED
+                    )
+                } else {
+                    computeInitialPlan(target, nowMillis).copy(nextRepeatState = RepeatState.SNOOZED)
+                }
+            }
             RepeatState.PAUSED, RepeatState.COMPLETED -> null
         }.let { plan ->
             if (reminder.repeatState == RepeatState.PRE_ALERT && nowMillis >= scheduledAt && preAlertAt < nowMillis) {

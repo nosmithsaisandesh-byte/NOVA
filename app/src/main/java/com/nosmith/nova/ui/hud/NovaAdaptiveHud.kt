@@ -43,10 +43,13 @@ import com.nosmith.nova.ui.components.HoldToCompleteButton
 import com.nosmith.nova.ui.components.NovaHudFrame
 import com.nosmith.nova.ui.components.NovaLogo
 import com.nosmith.nova.ui.components.NovaLogoState
+import com.nosmith.nova.ui.components.NovaOrbState
 import com.nosmith.nova.ui.components.NovaPillFrame
 import com.nosmith.nova.ui.components.NovaSegmentedBar
 import com.nosmith.nova.ui.components.NovaStatusTag
+import com.nosmith.nova.ui.components.NovaStretchySegmentedBar
 import com.nosmith.nova.ui.components.NovaTerminalFrame
+import com.nosmith.nova.ui.components.NovaVoiceOrb
 import com.nosmith.nova.ui.components.NovaWarningTriangle
 import com.nosmith.nova.ui.components.NovaWaveform
 import com.nosmith.nova.ui.components.novaGlitchPhysics
@@ -81,6 +84,9 @@ fun NovaAdaptiveHud(
     onDismissError: () -> Unit,
     onCompleteAlert: (Long) -> Unit,
     onTerminateAlert: (Long) -> Unit = {},
+    onSnoozeAlert: (Long, Int) -> Unit = { _, _ -> },
+    assistantName: String = "NOVA",
+    wakePhrase: String = "Hey NOVA",
     modifier: Modifier = Modifier
 ) {
     val visualState = when {
@@ -99,6 +105,8 @@ fun NovaAdaptiveHud(
         when (state) {
             HudVisualState.STANDBY -> StandbyHud(
                 masterEnabled = masterEnabled,
+                assistantName = assistantName,
+                wakePhrase = wakePhrase,
                 onActivateVoice = onStartListening
             )
 
@@ -115,7 +123,8 @@ fun NovaAdaptiveHud(
                     AlertHud(
                         reminder = reminder,
                         onComplete = { onCompleteAlert(reminder.id) },
-                        onTerminate = { onTerminateAlert(reminder.id) }
+                        onTerminate = { onTerminateAlert(reminder.id) },
+                        onSnooze = { mins -> onSnoozeAlert(reminder.id, mins) }
                     )
                 }
             }
@@ -126,6 +135,8 @@ fun NovaAdaptiveHud(
 @Composable
 private fun StandbyHud(
     masterEnabled: Boolean,
+    assistantName: String = "NOVA",
+    wakePhrase: String = "Hey NOVA",
     onActivateVoice: () -> Unit
 ) {
     val reducedMotion = rememberReducedMotion()
@@ -164,29 +175,27 @@ private fun StandbyHud(
             .novaLightSweep(enabled = masterEnabled)
             .clickable(enabled = masterEnabled, onClick = onActivateVoice)
     ) {
-        NovaLogo(
-            size = 26.dp,
-            animateEntrance = false,
-            logoState = when {
-                !masterEnabled -> NovaLogoState.FRAGMENTED
-                isGlitching -> NovaLogoState.GLITCH
-                else -> NovaLogoState.STABLE_IDLE
-            },
-            accentColor = if (masterEnabled) NovaColors.SignalRed else NovaColors.Muted
+        NovaVoiceOrb(
+            orbState = if (masterEnabled) NovaOrbState.STANDBY else NovaOrbState.ERROR,
+            rmsLevel = 0f,
+            assistantName = assistantName,
+            onClick = onActivateVoice,
+            size = 48.dp
         )
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
+            val upperName = assistantName.uppercase()
             Text(
                 text = when {
-                    !masterEnabled -> "NOVA // SYSTEM OFF"
-                    isGlitching -> "NOVA // RE-SYNCING"
-                    else -> "NOVA // STANDBY"
+                    !masterEnabled -> "$upperName // SYSTEM OFF"
+                    isGlitching -> "$upperName // RE-SYNCING"
+                    else -> "$upperName // STANDBY"
                 },
                 style = MaterialTheme.typography.labelLarge,
                 color = NovaColors.White
             )
             Text(
-                text = if (masterEnabled) "TAP TO SPEAK REMINDER" else "SYSTEM ARMED: FALSE",
+                text = if (masterEnabled) "SAY \"$wakePhrase\" OR TAP ORB" else "SYSTEM ARMED: FALSE",
                 style = MaterialTheme.typography.labelSmall,
                 color = NovaColors.Muted
             )
@@ -306,6 +315,7 @@ fun AlertHud(
     reminder: Reminder,
     onComplete: () -> Unit,
     onTerminate: () -> Unit = {},
+    onSnooze: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var nowMillis by remember(reminder.id) { mutableLongStateOf(System.currentTimeMillis()) }
@@ -424,6 +434,44 @@ fun AlertHud(
                 label = "HOLD TO TERMINATE",
                 modifier = Modifier.fillMaxWidth()
             )
+
+            // P1: Snooze / "REMIND ME LATER" (5, 10, 15, 20, 25, 30 min; default 10 min)
+            val snoozeOptions = remember { listOf(5, 10, 15, 20, 25, 30) }
+            var selectedSnoozeIdx by remember { mutableStateOf(1) } // 10 min default
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, NovaColors.BorderDim)
+                    .background(NovaColors.VoidBlack)
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "> REMIND ME LATER (SNOOZE)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NovaColors.Muted
+                )
+                NovaStretchySegmentedBar(
+                    options = snoozeOptions.map { "${it}M" },
+                    selectedIndex = selectedSnoozeIdx,
+                    onSelect = { selectedSnoozeIdx = it }
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, NovaColors.SignalRed)
+                        .background(NovaColors.Graphite)
+                        .clickable { onSnooze(snoozeOptions[selectedSnoozeIdx]) }
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "REMIND ME LATER (+${snoozeOptions[selectedSnoozeIdx]} MIN)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = NovaColors.White
+                    )
+                }
+            }
         }
     }
 }

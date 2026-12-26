@@ -70,6 +70,10 @@ class MainActivity : ComponentActivity() {
                 val ttsSpeechRate by viewModel.ttsSpeechRate.collectAsStateWithLifecycle()
                 val ttsPitch by viewModel.ttsPitch.collectAsStateWithLifecycle()
                 val ttsVoiceName by viewModel.ttsVoiceName.collectAsStateWithLifecycle()
+                val repeatIntervalSeconds by viewModel.repeatIntervalSeconds.collectAsStateWithLifecycle()
+                val assistantName by viewModel.assistantName.collectAsStateWithLifecycle()
+                val wakePhrase by viewModel.wakePhrase.collectAsStateWithLifecycle()
+                val language by viewModel.language.collectAsStateWithLifecycle()
 
                 ProvideNovaMotion(userReducedMotion = reducedMotion) {
                     NovaAppShell(
@@ -133,7 +137,19 @@ class MainActivity : ComponentActivity() {
                         onCompleteReminder = viewModel::completeReminder,
                         onTerminateReminder = viewModel::terminateReminder,
                         onDeleteReminder = viewModel::deleteReminder,
-                        onClearCompleted = viewModel::clearCompleted
+                        onClearCompleted = viewModel::clearCompleted,
+                        onSnoozeReminder = viewModel::snoozeReminder,
+                        repeatIntervalSeconds = repeatIntervalSeconds,
+                        onSelectRepeatInterval = viewModel::setRepeatIntervalSeconds,
+                        onEmergencySilence = viewModel::emergencySilence,
+                        assistantName = assistantName,
+                        wakePhrase = wakePhrase,
+                        language = language,
+                        isLanguageTtsReady = viewModel::isLanguageSupported,
+                        onUpdateAssistantName = viewModel::setAssistantName,
+                        onUpdateWakePhrase = viewModel::setWakePhrase,
+                        onResetIdentity = viewModel::resetAssistantIdentity,
+                        onSelectLanguage = viewModel::setLanguage
                     )
                 }
             }

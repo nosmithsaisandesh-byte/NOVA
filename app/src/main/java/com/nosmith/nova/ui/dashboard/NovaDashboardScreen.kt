@@ -90,6 +90,9 @@ fun NovaDashboardScreen(
     onCompleteReminder: (Long) -> Unit,
     onTerminateReminder: (Long) -> Unit,
     onDeleteReminder: (Long) -> Unit,
+    onSnoozeReminder: (Long, Int) -> Unit = { _, _ -> },
+    assistantName: String = "NOVA",
+    wakePhrase: String = "Hey NOVA",
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -131,7 +134,10 @@ fun NovaDashboardScreen(
                         onStopListening = onStopVoice,
                         onDismissError = onDismissVoiceError,
                         onCompleteAlert = onCompleteReminder,
-                        onTerminateAlert = onTerminateReminder
+                        onTerminateAlert = onTerminateReminder,
+                        onSnoozeAlert = onSnoozeReminder,
+                        assistantName = assistantName,
+                        wakePhrase = wakePhrase
                     )
                 }
             }

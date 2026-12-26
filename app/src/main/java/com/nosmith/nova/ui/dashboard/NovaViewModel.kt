@@ -7,7 +7,9 @@ import com.nosmith.nova.NovaApplication
 import com.nosmith.nova.audio.NovaSoundEffect
 import com.nosmith.nova.domain.intelligence.NovaIntelligenceEngine
 import com.nosmith.nova.domain.intelligence.NovaIntent
+import com.nosmith.nova.domain.intelligence.NovaOnnxNluEngine
 import com.nosmith.nova.domain.intelligence.VoiceConversationContext
+import com.nosmith.nova.domain.model.NovaLanguage
 import com.nosmith.nova.domain.model.ParsedVoiceCommand
 import com.nosmith.nova.domain.model.Reminder
 import com.nosmith.nova.notification.NovaVoiceProfile
@@ -54,6 +56,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     val ttsPitch: StateFlow<Float> = preferences.ttsPitch
     val ttsVoiceName: StateFlow<String?> = preferences.ttsVoiceName
     val repeatIntervalSeconds: StateFlow<Int> = preferences.repeatIntervalSeconds
+    val assistantName: StateFlow<String> = preferences.assistantName
+    val wakePhrase: StateFlow<String> = preferences.wakePhrase
+    val language: StateFlow<NovaLanguage> = preferences.language
     val speechState: StateFlow<SpeechState> = speechEngine.state
 
     private val _isVoiceOverlayVisible = MutableStateFlow(false)
@@ -110,7 +115,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         isConfirmingVoice = false
         _isVoiceOverlayVisible.value = true
         speechEngine.reset()
-        speechEngine.startListening()
+        speechEngine.startListening(preferences.getLanguage().tag)
     }
 
     fun stopVoiceCapture() {
@@ -203,7 +208,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
             rawText = transcript,
             now = now,
             activeContext = conversationContext,
-            nowMillis = nowMs
+            nowMillis = nowMs,
+            assistantName = preferences.getAssistantName(),
+            wakePhrase = preferences.getWakePhrase()
         )
         conversationContext = turn.updatedContext
         // If ONNX extracted a clean task where deterministic fallback missed it, enrich safely
@@ -224,7 +231,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                 _voiceClarification.value = null
                 _extractedTaskHint.value = null
                 _pendingVoiceCommand.value = null
-                speechEngine.startListening()
+                speechEngine.startListening(preferences.getLanguage().tag)
             }
 
             NovaIntent.CANCEL_PENDING -> {
@@ -533,6 +540,60 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         preferences.setRepeatIntervalSeconds(seconds)
         pushToast("REPEAT GAP SET TO ${seconds}S")
     }
+
+    fun snoozeReminder(id: Long, minutes: Int) {
+        viewModelScope.launch {
+            val snoozed = repository.snoozeReminder(id, minutes)
+            if (snoozed != null) {
+                haptics.pulseSuccess()
+                soundEngine.play(NovaSoundEffect.SNOOZE)
+                pushToast("SNOOZED +${minutes}M: ${snoozed.title}")
+            }
+        }
+    }
+
+    fun setAssistantName(name: String) {
+        if (preferences.setAssistantName(name)) {
+            haptics.pulseTick()
+            pushToast("IDENTITY UPDATED: ${preferences.getAssistantName().uppercase()}")
+        } else {
+            haptics.pulseError()
+            pushToast("ASSISTANT NAME CANNOT BE BLANK", isError = true)
+        }
+    }
+
+    fun setWakePhrase(phrase: String) {
+        if (preferences.setWakePhrase(phrase)) {
+            haptics.pulseTick()
+            if (preferences.isWakeWordEnabled()) {
+                WakeWordService.stop(app)
+                WakeWordService.start(app)
+            }
+            pushToast("WAKE CALL UPDATED: ${preferences.getWakePhrase()}")
+        } else {
+            haptics.pulseError()
+            pushToast("WAKE PHRASE CANNOT BE BLANK", isError = true)
+        }
+    }
+
+    fun resetAssistantIdentity() {
+        preferences.resetAssistantIdentity()
+        haptics.pulseButtonPress()
+        pushToast("RESET TO NOVA / HEY NOVA")
+    }
+
+    fun setLanguage(lang: NovaLanguage) {
+        haptics.pulseTick()
+        preferences.setLanguage(lang)
+        val ttsReady = app.announcer.isLanguageSupported(lang)
+        if (!ttsReady && lang.tag != null) {
+            pushToast("${lang.displayName} TTS PACK MISSING — CHECK SPEECH SETTINGS", isError = true)
+        } else {
+            pushToast("LANGUAGE: ${lang.displayName.uppercase()}")
+        }
+    }
+
+    fun isLanguageSupported(lang: NovaLanguage): Boolean = app.announcer.isLanguageSupported(lang)
 
     fun emergencySilence() {
         haptics.cancel()

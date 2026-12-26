@@ -118,7 +118,19 @@ fun NovaAppShell(
     onCompleteReminder: (Long) -> Unit,
     onTerminateReminder: (Long) -> Unit,
     onDeleteReminder: (Long) -> Unit,
-    onClearCompleted: () -> Unit
+    onClearCompleted: () -> Unit,
+    onSnoozeReminder: (Long, Int) -> Unit = { _, _ -> },
+    repeatIntervalSeconds: Int = 1,
+    onSelectRepeatInterval: (Int) -> Unit = {},
+    onEmergencySilence: () -> Unit = {},
+    assistantName: String = "NOVA",
+    wakePhrase: String = "Hey NOVA",
+    language: com.nosmith.nova.domain.model.NovaLanguage = com.nosmith.nova.domain.model.NovaLanguage.AUTO,
+    isLanguageTtsReady: (com.nosmith.nova.domain.model.NovaLanguage) -> Boolean = { true },
+    onUpdateAssistantName: (String) -> Unit = {},
+    onUpdateWakePhrase: (String) -> Unit = {},
+    onResetIdentity: () -> Unit = {},
+    onSelectLanguage: (com.nosmith.nova.domain.model.NovaLanguage) -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptics = remember(context) {
@@ -163,12 +175,12 @@ fun NovaAppShell(
                             }
                     ) {
                         Text(
-                            text = "NOVA // NOSMITH.EXE",
+                            text = "${assistantName.uppercase()} // NOSMITH.EXE",
                             style = MaterialTheme.typography.headlineMedium,
                             color = NovaColors.White
                         )
                         Text(
-                            text = "V1 • TACTICAL REMINDER INSTRUMENT",
+                            text = "V1.1 • OVERDRIVE INSTRUMENT",
                             style = MaterialTheme.typography.labelSmall,
                             color = NovaColors.SignalRed
                         )
@@ -242,7 +254,10 @@ fun NovaAppShell(
                                 onToggleReminder = onToggleReminder,
                                 onCompleteReminder = onCompleteReminder,
                                 onTerminateReminder = onTerminateReminder,
-                                onDeleteReminder = onDeleteReminder
+                                onDeleteReminder = onDeleteReminder,
+                                onSnoozeReminder = onSnoozeReminder,
+                                assistantName = assistantName,
+                                wakePhrase = wakePhrase
                             )
 
                             1 -> NovaCreateScreen(
@@ -293,7 +308,18 @@ fun NovaAppShell(
                                 onOpenAssistantSettings = onOpenAssistantSettings,
                                 onOpenAppInfoSettings = onOpenAppInfoSettings,
                                 onOpenCreatorPage = { showCreatorPage = true },
-                                onClearCompleted = onClearCompleted
+                                onClearCompleted = onClearCompleted,
+                                repeatIntervalSeconds = repeatIntervalSeconds,
+                                onSelectRepeatInterval = onSelectRepeatInterval,
+                                onEmergencySilence = onEmergencySilence,
+                                assistantName = assistantName,
+                                wakePhrase = wakePhrase,
+                                language = language,
+                                isLanguageTtsReady = isLanguageTtsReady,
+                                onUpdateAssistantName = onUpdateAssistantName,
+                                onUpdateWakePhrase = onUpdateWakePhrase,
+                                onResetIdentity = onResetIdentity,
+                                onSelectLanguage = onSelectLanguage
                             )
                         }
                     }

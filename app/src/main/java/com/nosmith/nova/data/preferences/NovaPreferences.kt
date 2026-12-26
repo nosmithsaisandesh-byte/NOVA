@@ -2,6 +2,7 @@ package com.nosmith.nova.data.preferences
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.nosmith.nova.domain.model.NovaLanguage
 import com.nosmith.nova.notification.NovaVoiceProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +66,21 @@ class NovaPreferences(context: Context) {
         prefs.getInt(KEY_REPEAT_INTERVAL_SECONDS, DEFAULT_REPEAT_INTERVAL_SECONDS).coerceIn(1, 120)
     )
     val repeatIntervalSeconds: StateFlow<Int> = _repeatIntervalSeconds.asStateFlow()
+
+    private val _assistantName = MutableStateFlow(
+        normalizeIdentity(prefs.getString(KEY_ASSISTANT_NAME, DEFAULT_ASSISTANT_NAME), DEFAULT_ASSISTANT_NAME)
+    )
+    val assistantName: StateFlow<String> = _assistantName.asStateFlow()
+
+    private val _wakePhrase = MutableStateFlow(
+        normalizeIdentity(prefs.getString(KEY_WAKE_PHRASE, DEFAULT_WAKE_PHRASE), DEFAULT_WAKE_PHRASE)
+    )
+    val wakePhrase: StateFlow<String> = _wakePhrase.asStateFlow()
+
+    private val _language = MutableStateFlow(
+        NovaLanguage.fromName(prefs.getString(KEY_LANGUAGE, NovaLanguage.AUTO.name))
+    )
+    val language: StateFlow<NovaLanguage> = _language.asStateFlow()
 
     fun isMasterEnabled(): Boolean = _masterEnabled.value
     fun setMasterEnabled(enabled: Boolean) {
@@ -157,6 +173,39 @@ class NovaPreferences(context: Context) {
         _repeatIntervalSeconds.value = clamped
     }
 
+    fun getAssistantName(): String = _assistantName.value
+    fun setAssistantName(name: String): Boolean {
+        val normalized = normalizeWhitespace(name)
+        if (normalized.isEmpty()) return false
+        prefs.edit().putString(KEY_ASSISTANT_NAME, normalized).apply()
+        _assistantName.value = normalized
+        return true
+    }
+
+    fun getWakePhrase(): String = _wakePhrase.value
+    fun setWakePhrase(phrase: String): Boolean {
+        val normalized = normalizeWhitespace(phrase)
+        if (normalized.isEmpty()) return false
+        prefs.edit().putString(KEY_WAKE_PHRASE, normalized).apply()
+        _wakePhrase.value = normalized
+        return true
+    }
+
+    fun resetAssistantIdentity() {
+        prefs.edit()
+            .putString(KEY_ASSISTANT_NAME, DEFAULT_ASSISTANT_NAME)
+            .putString(KEY_WAKE_PHRASE, DEFAULT_WAKE_PHRASE)
+            .apply()
+        _assistantName.value = DEFAULT_ASSISTANT_NAME
+        _wakePhrase.value = DEFAULT_WAKE_PHRASE
+    }
+
+    fun getLanguage(): NovaLanguage = _language.value
+    fun setLanguage(lang: NovaLanguage) {
+        prefs.edit().putString(KEY_LANGUAGE, lang.name).apply()
+        _language.value = lang
+    }
+
     fun clearAll() {
         prefs.edit().clear().apply()
         _masterEnabled.value = true
@@ -172,10 +221,23 @@ class NovaPreferences(context: Context) {
         _ttsPitch.value = NovaVoiceProfile.MALE_COMPOSED.defaultPitch
         _ttsVoiceName.value = null
         _repeatIntervalSeconds.value = DEFAULT_REPEAT_INTERVAL_SECONDS
+        _assistantName.value = DEFAULT_ASSISTANT_NAME
+        _wakePhrase.value = DEFAULT_WAKE_PHRASE
+        _language.value = NovaLanguage.AUTO
+    }
+
+    private fun normalizeWhitespace(input: String): String =
+        input.trim().replace(Regex("""\s+"""), " ")
+
+    private fun normalizeIdentity(raw: String?, fallback: String): String {
+        val clean = normalizeWhitespace(raw.orEmpty())
+        return clean.ifEmpty { fallback }
     }
 
     companion object {
         const val DEFAULT_REPEAT_INTERVAL_SECONDS = 1
+        const val DEFAULT_ASSISTANT_NAME = "NOVA"
+        const val DEFAULT_WAKE_PHRASE = "Hey NOVA"
         private const val KEY_MASTER_ENABLED = "master_enabled"
         private const val KEY_WAKE_WORD_ENABLED = "wake_word_enabled"
         private const val KEY_TTS_ENABLED = "tts_enabled"
@@ -189,5 +251,8 @@ class NovaPreferences(context: Context) {
         private const val KEY_TTS_PITCH = "tts_pitch"
         private const val KEY_TTS_VOICE_NAME = "tts_voice_name"
         private const val KEY_REPEAT_INTERVAL_SECONDS = "repeat_interval_seconds"
+        private const val KEY_ASSISTANT_NAME = "assistant_name"
+        private const val KEY_WAKE_PHRASE = "wake_phrase"
+        private const val KEY_LANGUAGE = "language_mode"
     }
 }

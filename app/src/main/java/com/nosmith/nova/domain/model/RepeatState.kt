@@ -8,6 +8,7 @@ enum class RepeatState {
     PRE_ALERT,
     ALERTING,
     REPEATING,
+    SNOOZED,
     COMPLETED,
     PAUSED
 }
