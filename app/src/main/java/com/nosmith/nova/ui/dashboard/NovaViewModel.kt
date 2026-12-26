@@ -63,6 +63,16 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     val customAccentArgb: StateFlow<Long> = preferences.customAccentArgb
     val darkGraphiteSurface: StateFlow<Boolean> = preferences.darkGraphiteSurface
     val wakeSensitivity: StateFlow<com.nosmith.nova.domain.model.NovaWakeSensitivity> = preferences.wakeSensitivity
+    val orbStyle: StateFlow<com.nosmith.nova.domain.model.NovaOrbStyle> = preferences.orbStyle
+    val orbScale: StateFlow<Float> = preferences.orbScale
+    val orbGlowStrength: StateFlow<Float> = preferences.orbGlowStrength
+    val motionIntensity: StateFlow<com.nosmith.nova.domain.model.NovaMotionIntensity> = preferences.motionIntensity
+    val motionBlurStrength: StateFlow<com.nosmith.nova.domain.model.NovaBlurStrength> = preferences.motionBlurStrength
+    val animSpeed: StateFlow<com.nosmith.nova.domain.model.NovaAnimSpeed> = preferences.animSpeed
+    val ambientMode: StateFlow<com.nosmith.nova.domain.model.NovaAmbientMode> = preferences.ambientMode
+    val batteryFriendlyMode: StateFlow<Boolean> = preferences.batteryFriendlyMode
+    val compactVoiceLayout: StateFlow<Boolean> = preferences.compactVoiceLayout
+    val assistantSetupDismissed: StateFlow<Boolean> = preferences.assistantSetupDismissed
     val speechState: StateFlow<SpeechState> = speechEngine.state
 
     private val _isVoiceOverlayVisible = MutableStateFlow(false)
@@ -643,6 +653,77 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         haptics.pulseTick()
         preferences.setWakeSensitivity(sensitivity)
         pushToast("WAKE SENSITIVITY: ${sensitivity.displayName.uppercase()}")
+    }
+
+    fun setOrbStyle(style: com.nosmith.nova.domain.model.NovaOrbStyle) {
+        haptics.pulseTick()
+        preferences.setOrbStyle(style)
+        pushToast("ORB STYLE: ${style.displayName.uppercase()}")
+    }
+
+    fun setOrbScale(scale: Float) {
+        preferences.setOrbScale(scale)
+    }
+
+    fun setOrbGlowStrength(glow: Float) {
+        preferences.setOrbGlowStrength(glow)
+    }
+
+    fun setMotionIntensity(intensity: com.nosmith.nova.domain.model.NovaMotionIntensity) {
+        haptics.pulseTick()
+        preferences.setMotionIntensity(intensity)
+        pushToast("MOTION: ${intensity.displayName.uppercase()}")
+    }
+
+    fun setMotionBlurStrength(blur: com.nosmith.nova.domain.model.NovaBlurStrength) {
+        haptics.pulseTick()
+        preferences.setMotionBlurStrength(blur)
+        pushToast("MOTION BLUR: ${blur.displayName.uppercase()}")
+    }
+
+    fun setAnimSpeed(speed: com.nosmith.nova.domain.model.NovaAnimSpeed) {
+        haptics.pulseTick()
+        preferences.setAnimSpeed(speed)
+        pushToast("ANIM SPEED: ${speed.displayName.uppercase()}")
+    }
+
+    fun setAmbientMode(mode: com.nosmith.nova.domain.model.NovaAmbientMode) {
+        haptics.pulseTick()
+        preferences.setAmbientMode(mode)
+        pushToast("AMBIENT: ${mode.displayName.uppercase()}")
+    }
+
+    fun setBatteryFriendlyMode(enabled: Boolean) {
+        haptics.pulseTick()
+        preferences.setBatteryFriendlyMode(enabled)
+        pushToast(if (enabled) "BATTERY-FRIENDLY MODE ON" else "BATTERY-FRIENDLY MODE OFF")
+    }
+
+    fun setCompactVoiceLayout(enabled: Boolean) {
+        haptics.pulseTick()
+        preferences.setCompactVoiceLayout(enabled)
+    }
+
+    fun dismissAssistantSetup() {
+        preferences.setAssistantSetupDismissed(true)
+    }
+
+    fun setHapticPreset(preset: com.nosmith.nova.domain.model.NovaHapticPreset) {
+        preferences.setHapticPreset(preset)
+        if (preset.enabled) haptics.pulseTick()
+        pushToast("HAPTICS: ${preset.displayName.uppercase()}")
+    }
+
+    fun setSfxPreset(preset: com.nosmith.nova.domain.model.NovaSfxPreset) {
+        preferences.setSfxPreset(preset)
+        if (preset.enabled) soundEngine.play(NovaSoundEffect.COMMAND_RECOGNIZED)
+        pushToast("SFX: ${preset.displayName.uppercase()}")
+    }
+
+    fun resetPersonalisation() {
+        haptics.pulseButtonPress()
+        preferences.resetPersonalisation()
+        pushToast("PERSONALISATION RESET TO NOVA DEFAULTS")
     }
 
     fun emergencySilence() {

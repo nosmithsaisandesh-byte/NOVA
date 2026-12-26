@@ -64,6 +64,7 @@ import com.nosmith.nova.ui.components.novaDragAndLift
 import com.nosmith.nova.ui.components.novaLightSweep
 import com.nosmith.nova.ui.hud.NovaAdaptiveHud
 import com.nosmith.nova.ui.theme.NovaColors
+import com.nosmith.nova.ui.theme.novaFastDisplacement
 import com.nosmith.nova.voice.SpeechState
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -96,6 +97,14 @@ fun NovaDashboardScreen(
     assistantName: String = "NOVA",
     wakePhrase: String = "Hey NOVA",
     detectedLanguageLabel: String? = null,
+    orbStyle: com.nosmith.nova.domain.model.NovaOrbStyle = com.nosmith.nova.domain.model.NovaOrbStyle.LIQUID_CORE,
+    orbScale: Float = 1.0f,
+    orbGlowStrength: Float = 1.0f,
+    compactVoiceLayout: Boolean = false,
+    isVoiceConfirmed: Boolean = false,
+    assistantSetupDismissed: Boolean = false,
+    onOpenAssistantSettings: () -> Unit = {},
+    onDismissAssistantSetup: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -146,6 +155,7 @@ fun NovaDashboardScreen(
                     } else {
                         val orbState = when {
                             !masterEnabled -> NovaOrbState.ERROR
+                            isVoiceConfirmed -> NovaOrbState.SUCCESS
                             speechState is SpeechState.Listening -> NovaOrbState.LISTENING
                             speechState is SpeechState.Result -> NovaOrbState.PROCESSING
                             speechState is SpeechState.Error -> NovaOrbState.ERROR
@@ -157,6 +167,9 @@ fun NovaDashboardScreen(
                             NovaOrbState.LISTENING -> "$upperName // LISTENING"
                             NovaOrbState.PROCESSING -> "$upperName // PROCESSING"
                             NovaOrbState.SPEAKING -> "$upperName // SPEAKING"
+                            NovaOrbState.SUCCESS -> "$upperName // CONFIRMED"
+                            NovaOrbState.SUMMONING -> "$upperName // SUMMONING"
+                            NovaOrbState.DISMISS -> "$upperName // DISMISSING"
                             NovaOrbState.ERROR -> if (!masterEnabled) "$upperName // SYSTEM OFF" else "$upperName // ERROR — TAP TO RETRY"
                             NovaOrbState.STANDBY -> "$upperName // STANDBY"
                         }
@@ -164,18 +177,20 @@ fun NovaDashboardScreen(
                             is SpeechState.Listening -> speechState.partialText.ifBlank { "SPEAK COMMAND..." }
                             is SpeechState.Result -> speechState.text
                             is SpeechState.Error -> speechState.message
-                            else -> if (masterEnabled) "SAY \"$wakePhrase\" OR TAP ORB" else "MASTER ENGINE DISARMED"
+                            else -> if (masterEnabled) "TAP OR HOLD ORB • SAY \"$wakePhrase\"" else "MASTER ENGINE DISARMED"
                         }
 
                         NovaHudFrame(
                             borderColor = if (orbState == NovaOrbState.LISTENING || masterEnabled) NovaColors.SignalRed else NovaColors.BorderDim,
                             containerColor = NovaColors.Graphite,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .novaFastDisplacement(triggerKey = orbState, displacementY = 18f)
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                                    .padding(horizontal = 16.dp, vertical = if (compactVoiceLayout) 12.dp else 18.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
@@ -183,12 +198,21 @@ fun NovaDashboardScreen(
                                     orbState = orbState,
                                     rmsLevel = normalizedRms,
                                     assistantName = assistantName,
-                                    size = 152.dp,
+                                    size = if (compactVoiceLayout) 118.dp else 164.dp,
+                                    orbStyle = orbStyle,
+                                    orbScale = orbScale,
+                                    glowStrength = orbGlowStrength,
                                     onClick = {
                                         haptics.pulseButtonPress()
                                         if (speechState is SpeechState.Listening) {
                                             onStopVoice()
                                         } else if (masterEnabled) {
+                                            onStartVoice()
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (masterEnabled) {
+                                            haptics.pulseVoiceActivate()
                                             onStartVoice()
                                         }
                                     }
@@ -208,6 +232,60 @@ fun NovaDashboardScreen(
                                         label = "DETECTED: $detectedLanguageLabel",
                                         active = true
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!assistantSetupDismissed && !com.nosmith.nova.assistant.NovaAssistantHelper.isNovaDefaultAssistant(context)) {
+                item(key = "assistant_setup_banner", contentType = "banner") {
+                    NovaHudFrame(
+                        borderColor = NovaColors.BorderDim,
+                        containerColor = NovaColors.Graphite,
+                        showScanlines = false
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "POWER-BUTTON & ASSISTANT INVOCATION",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = NovaColors.SignalRed
+                            )
+                            Text(
+                                text = com.nosmith.nova.assistant.NovaAssistantHelper.getOemLimitationNote(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NovaColors.Muted
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .border(1.dp, NovaColors.SignalRed)
+                                        .background(NovaColors.DeepRed.copy(alpha = 0.45f))
+                                        .clickable { onOpenAssistantSettings() }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("SET AS ASSISTANT", style = MaterialTheme.typography.labelSmall, color = NovaColors.White)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .border(1.dp, NovaColors.BorderDim)
+                                        .background(NovaColors.TrueBlack)
+                                        .clickable { onDismissAssistantSetup() }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("DISMISS", style = MaterialTheme.typography.labelSmall, color = NovaColors.Muted)
                                 }
                             }
                         }

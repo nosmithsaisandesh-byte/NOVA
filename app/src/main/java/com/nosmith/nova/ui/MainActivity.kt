@@ -42,7 +42,9 @@ class MainActivity : ComponentActivity() {
         requestHighRefreshRateMode()
         requestBaselinePermissions()
 
-        if (intent?.getBooleanExtra(WakeWordService.EXTRA_START_LISTENING, false) == true) {
+        if (intent?.getBooleanExtra(WakeWordService.EXTRA_START_LISTENING, false) == true ||
+            intent?.action == Intent.ACTION_ASSIST
+        ) {
             launchVoiceWithPermission()
         }
 
@@ -51,6 +53,16 @@ class MainActivity : ComponentActivity() {
             val customAccentArgb by viewModel.customAccentArgb.collectAsStateWithLifecycle()
             val darkGraphiteSurface by viewModel.darkGraphiteSurface.collectAsStateWithLifecycle()
             val wakeSensitivity by viewModel.wakeSensitivity.collectAsStateWithLifecycle()
+            val orbStyle by viewModel.orbStyle.collectAsStateWithLifecycle()
+            val orbScale by viewModel.orbScale.collectAsStateWithLifecycle()
+            val orbGlowStrength by viewModel.orbGlowStrength.collectAsStateWithLifecycle()
+            val motionIntensity by viewModel.motionIntensity.collectAsStateWithLifecycle()
+            val motionBlurStrength by viewModel.motionBlurStrength.collectAsStateWithLifecycle()
+            val animSpeed by viewModel.animSpeed.collectAsStateWithLifecycle()
+            val ambientMode by viewModel.ambientMode.collectAsStateWithLifecycle()
+            val batteryFriendlyMode by viewModel.batteryFriendlyMode.collectAsStateWithLifecycle()
+            val compactVoiceLayout by viewModel.compactVoiceLayout.collectAsStateWithLifecycle()
+            val assistantSetupDismissed by viewModel.assistantSetupDismissed.collectAsStateWithLifecycle()
 
             NovaTheme(
                 preset = themePreset,
@@ -85,7 +97,13 @@ class MainActivity : ComponentActivity() {
                 val wakePhrase by viewModel.wakePhrase.collectAsStateWithLifecycle()
                 val language by viewModel.language.collectAsStateWithLifecycle()
 
-                ProvideNovaMotion(userReducedMotion = reducedMotion) {
+                ProvideNovaMotion(
+                    userReducedMotion = reducedMotion,
+                    motionIntensity = motionIntensity,
+                    blurStrength = motionBlurStrength,
+                    animSpeed = animSpeed,
+                    batteryFriendly = batteryFriendlyMode
+                ) {
                     NovaAppShell(
                         reminders = reminders,
                         activeAlert = activeAlert,
@@ -169,7 +187,30 @@ class MainActivity : ComponentActivity() {
                         onToggleDarkGraphiteSurface = viewModel::setDarkGraphiteSurface,
                         onResetTheme = viewModel::resetTheme,
                         onSelectWakeSensitivity = viewModel::setWakeSensitivity,
-                        detectedLanguageLabel = detectedLanguageLabel
+                        detectedLanguageLabel = detectedLanguageLabel,
+                        orbStyle = orbStyle,
+                        orbScale = orbScale,
+                        orbGlowStrength = orbGlowStrength,
+                        motionIntensity = motionIntensity,
+                        motionBlurStrength = motionBlurStrength,
+                        animSpeed = animSpeed,
+                        ambientMode = ambientMode,
+                        batteryFriendlyMode = batteryFriendlyMode,
+                        compactVoiceLayout = compactVoiceLayout,
+                        assistantSetupDismissed = assistantSetupDismissed,
+                        onSelectOrbStyle = viewModel::setOrbStyle,
+                        onSelectOrbScale = viewModel::setOrbScale,
+                        onSelectOrbGlow = viewModel::setOrbGlowStrength,
+                        onSelectMotionIntensity = viewModel::setMotionIntensity,
+                        onSelectMotionBlur = viewModel::setMotionBlurStrength,
+                        onSelectAnimSpeed = viewModel::setAnimSpeed,
+                        onSelectAmbientMode = viewModel::setAmbientMode,
+                        onToggleBatteryFriendly = viewModel::setBatteryFriendlyMode,
+                        onToggleCompactVoiceLayout = viewModel::setCompactVoiceLayout,
+                        onDismissAssistantSetup = viewModel::dismissAssistantSetup,
+                        onSelectHapticPreset = viewModel::setHapticPreset,
+                        onSelectSfxPreset = viewModel::setSfxPreset,
+                        onResetPersonalisation = viewModel::resetPersonalisation
                     )
                 }
             }
@@ -178,7 +219,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra(WakeWordService.EXTRA_START_LISTENING, false)) {
+        if (intent.getBooleanExtra(WakeWordService.EXTRA_START_LISTENING, false) ||
+            intent.action == Intent.ACTION_ASSIST
+        ) {
             launchVoiceWithPermission()
         }
     }
@@ -228,7 +271,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openAssistantSettings() {
-        startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+        runCatching {
+            startActivity(com.nosmith.nova.assistant.NovaAssistantHelper.createAssistantSetupIntent(this))
+        }.onFailure {
+            startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+        }
     }
 
     private fun openAppInfoSettings() {

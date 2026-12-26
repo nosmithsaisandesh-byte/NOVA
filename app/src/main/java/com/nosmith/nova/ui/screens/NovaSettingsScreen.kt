@@ -32,12 +32,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.nosmith.nova.NovaApplication
+import com.nosmith.nova.assistant.NovaAssistantHelper
+import com.nosmith.nova.domain.model.NovaAmbientMode
+import com.nosmith.nova.domain.model.NovaAnimSpeed
+import com.nosmith.nova.domain.model.NovaBlurStrength
+import com.nosmith.nova.domain.model.NovaHapticPreset
 import com.nosmith.nova.domain.model.NovaLanguage
+import com.nosmith.nova.domain.model.NovaMotionIntensity
+import com.nosmith.nova.domain.model.NovaOrbStyle
+import com.nosmith.nova.domain.model.NovaSfxPreset
 import com.nosmith.nova.domain.model.NovaThemePreset
 import com.nosmith.nova.domain.model.NovaWakeSensitivity
+import com.nosmith.nova.ui.components.NovaOrbState
+import com.nosmith.nova.ui.components.NovaVoiceOrb
 import com.nosmith.nova.haptics.NovaHapticsEngine
 import com.nosmith.nova.notification.NovaTtsVoiceOption
 import com.nosmith.nova.notification.NovaVoiceAudit
@@ -118,6 +129,27 @@ fun NovaSettingsScreen(
     onToggleDarkGraphiteSurface: (Boolean) -> Unit = {},
     onResetTheme: () -> Unit = {},
     onSelectWakeSensitivity: (NovaWakeSensitivity) -> Unit = {},
+    orbStyle: NovaOrbStyle = NovaOrbStyle.LIQUID_CORE,
+    orbScale: Float = 1.0f,
+    orbGlowStrength: Float = 1.0f,
+    motionIntensity: NovaMotionIntensity = NovaMotionIntensity.BALANCED,
+    motionBlurStrength: NovaBlurStrength = NovaBlurStrength.MEDIUM,
+    animSpeed: NovaAnimSpeed = NovaAnimSpeed.STANDARD,
+    ambientMode: NovaAmbientMode = NovaAmbientMode.SUBTLE,
+    batteryFriendlyMode: Boolean = false,
+    compactVoiceLayout: Boolean = false,
+    onSelectOrbStyle: (NovaOrbStyle) -> Unit = {},
+    onSelectOrbScale: (Float) -> Unit = {},
+    onSelectOrbGlow: (Float) -> Unit = {},
+    onSelectMotionIntensity: (NovaMotionIntensity) -> Unit = {},
+    onSelectMotionBlur: (NovaBlurStrength) -> Unit = {},
+    onSelectAnimSpeed: (NovaAnimSpeed) -> Unit = {},
+    onSelectAmbientMode: (NovaAmbientMode) -> Unit = {},
+    onToggleBatteryFriendly: (Boolean) -> Unit = {},
+    onToggleCompactVoiceLayout: (Boolean) -> Unit = {},
+    onSelectHapticPreset: (NovaHapticPreset) -> Unit = {},
+    onSelectSfxPreset: (NovaSfxPreset) -> Unit = {},
+    onResetPersonalisation: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -347,6 +379,141 @@ fun NovaSettingsScreen(
                         }
                     }
 
+                    val lowContrastCustom = themePreset == NovaThemePreset.CUSTOM &&
+                        Color(customAccentArgb).luminance() < 0.08f
+                    if (lowContrastCustom) {
+                        Text(
+                            text = "CONTRAST WARNING: DARK ACCENT MAY REDUCE LEGIBILITY",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NovaColors.SignalRed
+                        )
+                    }
+
+                    Text(
+                        text = "ORB STYLE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
+                    )
+                    val orbStyles = remember { NovaOrbStyle.entries }
+                    NovaStretchySegmentedBar(
+                        options = orbStyles.map { it.displayName.uppercase() },
+                        selectedIndex = orbStyles.indexOf(orbStyle).coerceAtLeast(0),
+                        onSelect = { idx -> onSelectOrbStyle(orbStyles[idx]) },
+                        haptics = haptics
+                    )
+
+                    Text(
+                        text = "ORB SIZE: ${(orbScale * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.Muted
+                    )
+                    NovaCyberSlider(
+                        value = orbScale,
+                        valueRange = 0.80f..1.25f,
+                        onValueChange = onSelectOrbScale,
+                        haptics = haptics
+                    )
+
+                    Text(
+                        text = "ORB GLOW STRENGTH: ${(orbGlowStrength * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.Muted
+                    )
+                    NovaCyberSlider(
+                        value = orbGlowStrength,
+                        valueRange = 0.35f..1.50f,
+                        onValueChange = onSelectOrbGlow,
+                        haptics = haptics
+                    )
+
+                    Text(
+                        text = "MOTION INTENSITY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
+                    )
+                    val intensities = remember { NovaMotionIntensity.entries }
+                    NovaStretchySegmentedBar(
+                        options = intensities.map { it.displayName.uppercase() },
+                        selectedIndex = intensities.indexOf(motionIntensity).coerceAtLeast(0),
+                        onSelect = { idx -> onSelectMotionIntensity(intensities[idx]) },
+                        haptics = haptics
+                    )
+
+                    Text(
+                        text = "NOS MOTION BLUR / TRAIL",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
+                    )
+                    val blurs = remember { NovaBlurStrength.entries }
+                    NovaStretchySegmentedBar(
+                        options = blurs.map { it.displayName.uppercase() },
+                        selectedIndex = blurs.indexOf(motionBlurStrength).coerceAtLeast(0),
+                        onSelect = { idx -> onSelectMotionBlur(blurs[idx]) },
+                        haptics = haptics
+                    )
+
+                    Text(
+                        text = "ANIMATION SPEED",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
+                    )
+                    val speeds = remember { NovaAnimSpeed.entries }
+                    NovaStretchySegmentedBar(
+                        options = speeds.map { it.displayName.uppercase() },
+                        selectedIndex = speeds.indexOf(animSpeed).coerceAtLeast(0),
+                        onSelect = { idx -> onSelectAnimSpeed(speeds[idx]) },
+                        haptics = haptics
+                    )
+
+                    Text(
+                        text = "AMBIENT BACKGROUND",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
+                    )
+                    val ambients = remember { NovaAmbientMode.entries }
+                    NovaStretchySegmentedBar(
+                        options = ambients.map { it.displayName.uppercase() },
+                        selectedIndex = ambients.indexOf(ambientMode).coerceAtLeast(0),
+                        onSelect = { idx -> onSelectAmbientMode(ambients[idx]) },
+                        haptics = haptics
+                    )
+
+                    Text(
+                        text = "HAPTICS PRESET",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
+                    )
+                    val hapticPresets = remember { NovaHapticPreset.entries }
+                    val currentHapticPreset = when {
+                        !hapticsEnabled -> NovaHapticPreset.OFF
+                        hapticIntensity <= 0.72f -> NovaHapticPreset.SUBTLE
+                        else -> NovaHapticPreset.STRONG
+                    }
+                    NovaStretchySegmentedBar(
+                        options = hapticPresets.map { it.displayName.uppercase() },
+                        selectedIndex = hapticPresets.indexOf(currentHapticPreset).coerceAtLeast(0),
+                        onSelect = { idx -> onSelectHapticPreset(hapticPresets[idx]) },
+                        haptics = haptics
+                    )
+
+                    Text(
+                        text = "SOUND EFFECTS PRESET",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
+                    )
+                    val sfxPresets = remember { NovaSfxPreset.entries }
+                    val currentSfxPreset = when {
+                        !sfxEnabled -> NovaSfxPreset.OFF
+                        sfxVolume <= 0.65f -> NovaSfxPreset.MINIMAL
+                        else -> NovaSfxPreset.FULL
+                    }
+                    NovaStretchySegmentedBar(
+                        options = sfxPresets.map { it.displayName.uppercase() },
+                        selectedIndex = sfxPresets.indexOf(currentSfxPreset).coerceAtLeast(0),
+                        onSelect = { idx -> onSelectSfxPreset(sfxPresets[idx]) },
+                        haptics = haptics
+                    )
+
                     SettingSwitchRow(
                         title = "DARK GRAPHITE SURFACE",
                         subtitle = "Switch base background from True Black (#000000) to Dark Graphite",
@@ -355,23 +522,57 @@ fun NovaSettingsScreen(
                         onCheckedChange = onToggleDarkGraphiteSurface
                     )
 
+                    SettingSwitchRow(
+                        title = "BATTERY-FRIENDLY MOTION",
+                        subtitle = "Disables ambient particles and fake motion blur trails",
+                        checked = batteryFriendlyMode,
+                        haptics = haptics,
+                        onCheckedChange = onToggleBatteryFriendly
+                    )
+
+                    SettingSwitchRow(
+                        title = "COMPACT VOICE LAYOUT",
+                        subtitle = "Uses a tighter orb footprint on the dashboard",
+                        checked = compactVoiceLayout,
+                        haptics = haptics,
+                        onCheckedChange = onToggleCompactVoiceLayout
+                    )
+
+                    var previewState by remember { mutableStateOf(NovaOrbState.STANDBY) }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .border(1.dp, NovaColors.SignalRed)
                             .background(NovaColors.TrueBlack)
-                            .padding(10.dp),
+                            .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column {
+                        NovaVoiceOrb(
+                            orbState = previewState,
+                            rmsLevel = if (previewState == NovaOrbState.LISTENING) 0.65f else 0f,
+                            assistantName = assistantName,
+                            size = 76.dp,
+                            orbStyle = orbStyle,
+                            orbScale = orbScale,
+                            glowStrength = orbGlowStrength,
+                            onClick = {
+                                previewState = when (previewState) {
+                                    NovaOrbState.STANDBY -> NovaOrbState.LISTENING
+                                    NovaOrbState.LISTENING -> NovaOrbState.PROCESSING
+                                    NovaOrbState.PROCESSING -> NovaOrbState.SPEAKING
+                                    else -> NovaOrbState.STANDBY
+                                }
+                            }
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "LIVE PREVIEW // ${themePreset.displayName.uppercase()}",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = NovaColors.SignalRed
                             )
                             Text(
-                                text = if (darkGraphiteSurface) "SURFACE: DARK GRAPHITE" else "SURFACE: TRUE BLACK",
+                                text = "${orbStyle.displayName.uppercase()} • TAP ORB TO CYCLE STATE",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = NovaColors.Muted
                             )
@@ -380,7 +581,7 @@ fun NovaSettingsScreen(
                             modifier = Modifier
                                 .border(1.dp, NovaColors.BorderDim)
                                 .background(NovaColors.Graphite)
-                                .clickable { onResetTheme() }
+                                .clickable { onResetPersonalisation() }
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
                             Text("RESET", style = MaterialTheme.typography.labelSmall, color = NovaColors.White)
@@ -710,10 +911,15 @@ fun NovaSettingsScreen(
                         granted = exactAlarmGranted,
                         onClick = onOpenExactAlarmSettings
                     )
+                    val isAssistant = remember(context) { NovaAssistantHelper.isNovaDefaultAssistant(context) }
                     ActionSettingRow(
                         title = "DEFAULT DIGITAL ASSISTANT",
-                        subtitle = "Select NOVA as your Android system digital assistant",
-                        actionLabel = "CONFIGURE",
+                        subtitle = if (isAssistant) {
+                            "ACTIVE: NOVA is configured as system assistant"
+                        } else {
+                            NovaAssistantHelper.getOemLimitationNote()
+                        },
+                        actionLabel = if (isAssistant) "ACTIVE" else "CONFIGURE",
                         onClick = onOpenAssistantSettings
                     )
                     ActionSettingRow(

@@ -1,12 +1,21 @@
 package com.nosmith.nova.domain.intelligence
 
+import com.nosmith.nova.domain.model.NovaAmbientMode
+import com.nosmith.nova.domain.model.NovaAnimSpeed
+import com.nosmith.nova.domain.model.NovaBlurStrength
+import com.nosmith.nova.domain.model.NovaHapticPreset
 import com.nosmith.nova.domain.model.NovaLanguage
+import com.nosmith.nova.domain.model.NovaMotionIntensity
+import com.nosmith.nova.domain.model.NovaOrbStyle
+import com.nosmith.nova.domain.model.NovaSfxPreset
 import com.nosmith.nova.domain.model.NovaThemePreset
 import com.nosmith.nova.domain.model.Reminder
 import com.nosmith.nova.domain.model.RepeatState
 import com.nosmith.nova.domain.scheduler.AlarmPhase
 import com.nosmith.nova.domain.scheduler.ReminderScheduleCalculator
+import com.nosmith.nova.ui.components.NovaOrbState
 import com.nosmith.nova.ui.theme.NovaColors
+import com.nosmith.nova.ui.theme.NovaMotionConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -207,5 +216,37 @@ class NovaOverdriveTest {
         assertNotEquals(red.accent, violet.accent)
         assertNotEquals(red.trueBlack, customGraphite.trueBlack)
         assertEquals(androidx.compose.ui.graphics.Color(0xFF00FF9DL), customGraphite.accent)
+    }
+
+    @Test
+    fun `motion config respects reduced motion and battery friendly overrides`() {
+        val standard = NovaMotionConfig(
+            reducedMotion = false,
+            motionIntensity = NovaMotionIntensity.EXPRESSIVE,
+            blurStrength = NovaBlurStrength.HIGH,
+            animSpeed = NovaAnimSpeed.FAST,
+            batteryFriendly = false
+        )
+        assertEquals(NovaBlurStrength.HIGH, standard.effectiveBlur)
+        assertTrue(standard.scaleDuration(200) < 200)
+
+        val battery = standard.copy(batteryFriendly = true)
+        assertEquals(NovaBlurStrength.OFF, battery.effectiveBlur)
+        assertTrue(battery.effectiveIntensity < standard.effectiveIntensity)
+
+        val reduced = standard.copy(reducedMotion = true)
+        assertEquals(NovaBlurStrength.OFF, reduced.effectiveBlur)
+        assertEquals(0f, reduced.effectiveIntensity)
+        assertEquals(75, reduced.scaleDuration(240))
+    }
+
+    @Test
+    fun `personalisation enums and 8 orb states resolve cleanly`() {
+        assertEquals(NovaOrbStyle.PLASMA, NovaOrbStyle.fromName("PLASMA"))
+        assertEquals(NovaOrbStyle.LIQUID_CORE, NovaOrbStyle.fromName("invalid"))
+        assertEquals(NovaAmbientMode.DYNAMIC, NovaAmbientMode.fromName("DYNAMIC"))
+        assertEquals(NovaHapticPreset.SUBTLE, NovaHapticPreset.fromName("SUBTLE"))
+        assertEquals(NovaSfxPreset.MINIMAL, NovaSfxPreset.fromName("MINIMAL"))
+        assertEquals(8, NovaOrbState.entries.size)
     }
 }

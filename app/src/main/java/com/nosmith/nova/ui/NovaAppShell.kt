@@ -56,6 +56,7 @@ import com.nosmith.nova.ui.screens.NovaCreatorScreen
 import com.nosmith.nova.ui.screens.NovaSettingsScreen
 import com.nosmith.nova.ui.theme.NovaColors
 import com.nosmith.nova.ui.theme.NovaMotion
+import com.nosmith.nova.ui.theme.novaFastDisplacement
 import com.nosmith.nova.voice.SpeechState
 import kotlinx.coroutines.delay
 import java.time.ZoneId
@@ -140,7 +141,30 @@ fun NovaAppShell(
     onToggleDarkGraphiteSurface: (Boolean) -> Unit = {},
     onResetTheme: () -> Unit = {},
     onSelectWakeSensitivity: (com.nosmith.nova.domain.model.NovaWakeSensitivity) -> Unit = {},
-    detectedLanguageLabel: String? = null
+    detectedLanguageLabel: String? = null,
+    orbStyle: com.nosmith.nova.domain.model.NovaOrbStyle = com.nosmith.nova.domain.model.NovaOrbStyle.LIQUID_CORE,
+    orbScale: Float = 1.0f,
+    orbGlowStrength: Float = 1.0f,
+    motionIntensity: com.nosmith.nova.domain.model.NovaMotionIntensity = com.nosmith.nova.domain.model.NovaMotionIntensity.BALANCED,
+    motionBlurStrength: com.nosmith.nova.domain.model.NovaBlurStrength = com.nosmith.nova.domain.model.NovaBlurStrength.MEDIUM,
+    animSpeed: com.nosmith.nova.domain.model.NovaAnimSpeed = com.nosmith.nova.domain.model.NovaAnimSpeed.STANDARD,
+    ambientMode: com.nosmith.nova.domain.model.NovaAmbientMode = com.nosmith.nova.domain.model.NovaAmbientMode.SUBTLE,
+    batteryFriendlyMode: Boolean = false,
+    compactVoiceLayout: Boolean = false,
+    assistantSetupDismissed: Boolean = false,
+    onSelectOrbStyle: (com.nosmith.nova.domain.model.NovaOrbStyle) -> Unit = {},
+    onSelectOrbScale: (Float) -> Unit = {},
+    onSelectOrbGlow: (Float) -> Unit = {},
+    onSelectMotionIntensity: (com.nosmith.nova.domain.model.NovaMotionIntensity) -> Unit = {},
+    onSelectMotionBlur: (com.nosmith.nova.domain.model.NovaBlurStrength) -> Unit = {},
+    onSelectAnimSpeed: (com.nosmith.nova.domain.model.NovaAnimSpeed) -> Unit = {},
+    onSelectAmbientMode: (com.nosmith.nova.domain.model.NovaAmbientMode) -> Unit = {},
+    onToggleBatteryFriendly: (Boolean) -> Unit = {},
+    onToggleCompactVoiceLayout: (Boolean) -> Unit = {},
+    onDismissAssistantSetup: () -> Unit = {},
+    onSelectHapticPreset: (com.nosmith.nova.domain.model.NovaHapticPreset) -> Unit = {},
+    onSelectSfxPreset: (com.nosmith.nova.domain.model.NovaSfxPreset) -> Unit = {},
+    onResetPersonalisation: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptics = remember(context) {
@@ -156,7 +180,9 @@ fun NovaAppShell(
     val completedCount = remember(reminders) { reminders.count { it.isCompleted } }
 
     Box(modifier = Modifier.fillMaxSize().background(NovaColors.TrueBlack)) {
-        NovaPixelNetworkBackground()
+        if (ambientMode != com.nosmith.nova.domain.model.NovaAmbientMode.OFF && !batteryFriendlyMode) {
+            NovaPixelNetworkBackground()
+        }
 
         Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -250,6 +276,15 @@ fun NovaAppShell(
                         },
                         label = "nova_screen_transition"
                     ) { tab ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .novaFastDisplacement(
+                                    triggerKey = tab,
+                                    displacementX = 34f,
+                                    displacementY = 0f
+                                )
+                        ) {
                         when (tab) {
                             0 -> NovaDashboardScreen(
                                 reminders = reminders,
@@ -268,7 +303,15 @@ fun NovaAppShell(
                                 onSnoozeReminder = onSnoozeReminder,
                                 assistantName = assistantName,
                                 wakePhrase = wakePhrase,
-                                detectedLanguageLabel = detectedLanguageLabel
+                                detectedLanguageLabel = detectedLanguageLabel,
+                                orbStyle = orbStyle,
+                                orbScale = orbScale,
+                                orbGlowStrength = orbGlowStrength,
+                                compactVoiceLayout = compactVoiceLayout,
+                                isVoiceConfirmed = isVoiceConfirmed,
+                                assistantSetupDismissed = assistantSetupDismissed,
+                                onOpenAssistantSettings = onOpenAssistantSettings,
+                                onDismissAssistantSetup = onDismissAssistantSetup
                             )
 
                             1 -> NovaCreateScreen(
@@ -339,8 +382,30 @@ fun NovaAppShell(
                                 onSelectCustomAccent = onSelectCustomAccent,
                                 onToggleDarkGraphiteSurface = onToggleDarkGraphiteSurface,
                                 onResetTheme = onResetTheme,
-                                onSelectWakeSensitivity = onSelectWakeSensitivity
+                                onSelectWakeSensitivity = onSelectWakeSensitivity,
+                                orbStyle = orbStyle,
+                                orbScale = orbScale,
+                                orbGlowStrength = orbGlowStrength,
+                                motionIntensity = motionIntensity,
+                                motionBlurStrength = motionBlurStrength,
+                                animSpeed = animSpeed,
+                                ambientMode = ambientMode,
+                                batteryFriendlyMode = batteryFriendlyMode,
+                                compactVoiceLayout = compactVoiceLayout,
+                                onSelectOrbStyle = onSelectOrbStyle,
+                                onSelectOrbScale = onSelectOrbScale,
+                                onSelectOrbGlow = onSelectOrbGlow,
+                                onSelectMotionIntensity = onSelectMotionIntensity,
+                                onSelectMotionBlur = onSelectMotionBlur,
+                                onSelectAnimSpeed = onSelectAnimSpeed,
+                                onSelectAmbientMode = onSelectAmbientMode,
+                                onToggleBatteryFriendly = onToggleBatteryFriendly,
+                                onToggleCompactVoiceLayout = onToggleCompactVoiceLayout,
+                                onSelectHapticPreset = onSelectHapticPreset,
+                                onSelectSfxPreset = onSelectSfxPreset,
+                                onResetPersonalisation = onResetPersonalisation
                             )
+                        }
                         }
                     }
                 }

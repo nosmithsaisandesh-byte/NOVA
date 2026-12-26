@@ -34,6 +34,85 @@ enum class NovaWakeSensitivity(val displayName: String, val minConfidence: Float
     }
 }
 
+enum class NovaOrbStyle(val displayName: String) {
+    LIQUID_CORE("Liquid Core"),
+    PLASMA("Plasma"),
+    GLASS("Glass"),
+    MINIMAL_PULSE("Minimal Pulse");
+
+    companion object {
+        fun fromName(raw: String?): NovaOrbStyle =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: LIQUID_CORE
+    }
+}
+
+enum class NovaMotionIntensity(val displayName: String, val scale: Float) {
+    SUBTLE("Subtle", 0.5f),
+    BALANCED("Balanced", 1.0f),
+    EXPRESSIVE("Expressive", 1.4f);
+
+    companion object {
+        fun fromName(raw: String?): NovaMotionIntensity =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: BALANCED
+    }
+}
+
+enum class NovaBlurStrength(val displayName: String, val alphaScale: Float, val ghostCount: Int) {
+    OFF("Off", 0f, 0),
+    LOW("Low", 0.16f, 2),
+    MEDIUM("Medium", 0.28f, 3),
+    HIGH("High", 0.40f, 3);
+
+    companion object {
+        fun fromName(raw: String?): NovaBlurStrength =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: MEDIUM
+    }
+}
+
+enum class NovaAnimSpeed(val displayName: String, val durationMultiplier: Float) {
+    RELAXED("Relaxed", 1.25f),
+    STANDARD("Standard", 1.0f),
+    FAST("Fast", 0.72f);
+
+    companion object {
+        fun fromName(raw: String?): NovaAnimSpeed =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: STANDARD
+    }
+}
+
+enum class NovaAmbientMode(val displayName: String) {
+    OFF("Off"),
+    SUBTLE("Subtle"),
+    DYNAMIC("Dynamic");
+
+    companion object {
+        fun fromName(raw: String?): NovaAmbientMode =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SUBTLE
+    }
+}
+
+enum class NovaHapticPreset(val displayName: String, val enabled: Boolean, val intensity: Float) {
+    OFF("Off", false, 0.4f),
+    SUBTLE("Subtle", true, 0.6f),
+    STRONG("Strong", true, 1.0f);
+
+    companion object {
+        fun fromName(raw: String?): NovaHapticPreset =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: STRONG
+    }
+}
+
+enum class NovaSfxPreset(val displayName: String, val enabled: Boolean, val volume: Float) {
+    OFF("Off", false, 0.25f),
+    MINIMAL("Minimal", true, 0.55f),
+    FULL("Full", true, 0.90f);
+
+    companion object {
+        fun fromName(raw: String?): NovaSfxPreset =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: FULL
+    }
+}
+
 /**
  * Computes a darkened secondary/container ARGB color from a primary ARGB accent.
  */
