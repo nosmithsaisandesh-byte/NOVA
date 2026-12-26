@@ -47,10 +47,20 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            NovaTheme {
+            val themePreset by viewModel.themePreset.collectAsStateWithLifecycle()
+            val customAccentArgb by viewModel.customAccentArgb.collectAsStateWithLifecycle()
+            val darkGraphiteSurface by viewModel.darkGraphiteSurface.collectAsStateWithLifecycle()
+            val wakeSensitivity by viewModel.wakeSensitivity.collectAsStateWithLifecycle()
+
+            NovaTheme(
+                preset = themePreset,
+                customAccentArgb = customAccentArgb,
+                darkGraphiteSurface = darkGraphiteSurface
+            ) {
                 val reminders by viewModel.reminders.collectAsStateWithLifecycle()
                 val activeAlert by viewModel.activeAlert.collectAsStateWithLifecycle()
                 val speechState by viewModel.speechState.collectAsStateWithLifecycle()
+                val detectedLanguageLabel by viewModel.detectedLanguageLabel.collectAsStateWithLifecycle()
                 val isVoiceOverlayVisible by viewModel.isVoiceOverlayVisible.collectAsStateWithLifecycle()
                 val voiceClarification by viewModel.voiceClarification.collectAsStateWithLifecycle()
                 val extractedTaskHint by viewModel.extractedTaskHint.collectAsStateWithLifecycle()
@@ -149,7 +159,17 @@ class MainActivity : ComponentActivity() {
                         onUpdateAssistantName = viewModel::setAssistantName,
                         onUpdateWakePhrase = viewModel::setWakePhrase,
                         onResetIdentity = viewModel::resetAssistantIdentity,
-                        onSelectLanguage = viewModel::setLanguage
+                        onSelectLanguage = viewModel::setLanguage,
+                        themePreset = themePreset,
+                        customAccentArgb = customAccentArgb,
+                        darkGraphiteSurface = darkGraphiteSurface,
+                        wakeSensitivity = wakeSensitivity,
+                        onSelectThemePreset = viewModel::setThemePreset,
+                        onSelectCustomAccent = viewModel::setCustomAccentArgb,
+                        onToggleDarkGraphiteSurface = viewModel::setDarkGraphiteSurface,
+                        onResetTheme = viewModel::resetTheme,
+                        onSelectWakeSensitivity = viewModel::setWakeSensitivity,
+                        detectedLanguageLabel = detectedLanguageLabel
                     )
                 }
             }

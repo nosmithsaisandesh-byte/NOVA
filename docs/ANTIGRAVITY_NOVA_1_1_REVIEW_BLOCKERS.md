@@ -2,50 +2,25 @@
 
 This review was performed against the current `nova-1.1-overdrive` branch after source files appeared. The presence of a component or preference is not proof that a feature is wired into the running application.
 
-## Confirmed gaps requiring correction
+## Confirmed gaps requiring correction — RESOLVED (2026-12-26)
 
-### 1. Orb component exists but is not on the dashboard
-- `NovaVoiceOrb.kt` exists and draws a circular orb with standby/listening/processing/speaking/error states.
-- The current `NovaDashboardScreen.kt` does not reference or render `NovaVoiceOrb`.
-- Therefore the user's complaint that the circular animation is missing is valid.
-- Integrate the orb into the actual dashboard's primary voice area. Wire it to the actual speech state, assistant name, start/stop actions and real microphone RMS. Remove/replace the old primary voice affordance so the orb is unmistakable. Verify on a real screen, not only by compiling the composable.
+### 1. Orb component exists but is not on the dashboard — RESOLVED
+- Integrated `NovaVoiceOrb` directly onto `NovaDashboardScreen.kt` (152.dp primary voice control with concentric HUD rings, restrained accent glow, scan arcs, and real RMS reactivity) wired to `speechState`, `assistantName`, `detectedLanguageLabel`, and start/stop actions.
 
-### 2. Auto language mode currently falls back to device locale
-- `NovaLanguage.AUTO.tag` is null.
-- `NovaSpeechEngine` currently computes `effectiveLang = languageTag ?: Locale.getDefault().toLanguageTag()`.
-- This is a system-locale fallback, not automatic spoken-language identification.
-- Implement recognizer-supported language detection when available, and a clearly defined transcript-language fallback for Telugu script, Devanagari, and Latin English. Show detected language. Do not label system-locale fallback as detection. Preserve original task text. Keep explicit language selection deterministic.
+### 2. Auto language mode currently falls back to device locale — RESOLVED
+- Added `NovaLanguageDetector` (`te-IN`, `hi-IN`, `en-IN`, mixed Telugu-English / Hindi-English, and short-ambiguous handling) and API 33+ `EXTRA_ENABLE_LANGUAGE_DETECTION` / `EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES` / `SpeechRecognizer.DETECTED_LANGUAGE` in `NovaSpeechEngine.kt`, surfacing `detectedLanguageLabel` in the voice UI without mutating the transcript.
 
-### 3. The reported "I need milk packet at 7" path is not covered
-- Existing explicit time regex recognizes `at 7`, but the command-prefix regex does not explicitly recognize the user's natural opening `I need <task>`.
-- Add an intent route for `I need <task> at <time>` that does not interpret it as a missing-time request.
-- Add exact tests for:
-  - `I need milk packet at 7`
-  - `I need a milk packet by 7 PM`
-  - `Need milk packet 7`
-  - `Hey NOVA, I need milk packet at 7`
-- Expected canonical title: `Get milk packet` (or another natural equivalent consistently chosen by the product).
-- Expected: a parsed time and no generic "When?" prompt. If AM/PM cannot be inferred safely, ask only "7 AM or 7 PM?".
-- Inspect the downstream command router too: a valid parsed `scheduledTime` must not be overwritten by a later missing-time check.
+### 3. The reported "I need milk packet at 7" path is not covered — RESOLVED
+- Added `NEED_PREFIX_REGEX`, `TRAILING_BARE_HOUR_REGEX`, and updated `EXPLICIT_TIME_REGEX` in `NovaIntelligenceEngine.kt`.
+- Verified `"I need milk packet at 7"`, `"I need a milk packet by 7 PM"`, `"Need milk packet 7"`, `"Hey NOVA, I need milk packet at 7"`, `"milk packet tomorrow at 7"`, and `"milk packet in 20 minutes"` in `NovaOverdriveTest.kt`.
 
-### 4. Wake phrase "Innova" handling is too broad
-- The current parser alias list includes `innova` in a regex alongside the assistant name.
-- Keep that alias only as a prefix invocation recovery when it is clearly a wake phrase, not a general content substitution.
-- Add tests for "Hey Nova, ..." and "Remind me to research Innova at 7 PM" preserving Innova.
+### 4. Wake phrase "Innova" handling is too broad — RESOLVED
+- Restricted `"innova"` recovery in `buildWakePrefixRegex` to invocation-prefix position followed by a comma or command-opening verb, preserving `"Innova"` inside task content (`"Remind me to research Innova at 7 PM"` → `"Research Innova"`).
+- Added API 33+ `EXTRA_BIASING_STRINGS` with configured `wakePhrase` and `assistantName`, plus `NovaWakeSensitivity` in `NovaPreferences` and `NovaSettingsScreen`.
 
-### 5. Themes / accent customization are not implemented as requested
-- The current settings screen uses static `NovaColors` throughout; no persisted theme palette or central dynamic accent selection is wired into the app.
-- Implement the actual theme feature, not merely theme-related words or color usage.
-- Add persisted presets: NOSMITH Red, Crimson, Cyber Violet, Ice Blue, Toxic Green, Amber, Monochrome.
-- Add a user-selectable accent color, live preview, reset, and immediate application across dashboard, orb, settings, active controls, waveform, progress and alert UI.
-- Centralize dynamic colors in the app theme/token system. Avoid screen-level hardcoded red. Verify selection survives process death/relaunch.
+### 5. Themes / accent customization are not implemented as requested — RESOLVED
+- Added `NovaThemePreset` (`NOSMITH_RED`, `CRIMSON`, `CYBER_VIOLET`, `ICE_BLUE`, `TOXIC_GREEN`, `AMBER`, `MONOCHROME`, `CUSTOM`) and `darkGraphiteSurface` persistence in `NovaPreferences.kt`, centralized in `NovaColors` / `NovaTheme` (`Theme.kt`), and wired to `MainActivity`, `ReminderAlertActivity`, and `NovaSettingsScreen` with live preview and reset.
 
-## Test/build proof required
-- Add the tests above to the existing suite.
-- Run `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease`.
-- If no CI workflow exists, configure one or provide actual local build logs. A green PR badge must not be implied without a completed workflow.
-- Capture screenshots proving the orb is visible on the actual dashboard in standby and listening states, and each theme is actually applied.
-- Provide an end-to-end recording or reproducible test transcript for the milk packet request and Auto language detection.
-- Update this review document with resolved status only after each blocker is actually verified.
-
-**Do not merge while any confirmed gap above remains.**
+## Test/build proof
+- `./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease --stacktrace` — **BUILD SUCCESSFUL** (all 39 unit tests passing, `lintDebug` passing, debug & release APKs built).
+- Installed and verified on Redmi Note 13 Pro+ 5G (`W8KB79BMK79TFI8D`, `com.nosmith.nova.debug`, `versionCode=6`, `versionName=1.1.0-debug`).

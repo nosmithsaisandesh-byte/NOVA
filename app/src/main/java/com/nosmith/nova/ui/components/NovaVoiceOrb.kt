@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -106,36 +107,76 @@ fun NovaVoiceOrb(
                 NovaOrbState.ERROR -> baseR * 1.06f
             }
 
+            // Restrained accent glow
+            val glowAlpha = when (orbState) {
+                NovaOrbState.LISTENING -> 0.28f + smoothRms * 0.22f
+                NovaOrbState.PROCESSING, NovaOrbState.SPEAKING -> 0.24f
+                NovaOrbState.ERROR -> 0.30f
+                NovaOrbState.STANDBY -> 0.14f + if (reducedMotion) 0f else breath * 0.08f
+            }
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(NovaColors.SignalRed.copy(alpha = glowAlpha), Color.Transparent),
+                    center = center,
+                    radius = outerR * 1.55f
+                ),
+                radius = outerR * 1.55f,
+                center = center
+            )
+
+            // Outer concentric HUD ring
+            drawCircle(
+                color = NovaColors.DeepRed.copy(alpha = if (orbState == NovaOrbState.LISTENING) 0.7f else 0.4f),
+                radius = outerR * 1.22f,
+                center = center,
+                style = Stroke(width = 1.dp.toPx())
+            )
+
             // Core void circle
             drawCircle(color = NovaColors.TrueBlack, radius = outerR, center = center)
+
+            // Inner luminous ring
+            drawCircle(
+                color = NovaColors.SignalRed.copy(alpha = if (orbState == NovaOrbState.STANDBY) 0.25f else 0.45f),
+                radius = outerR * 0.78f,
+                center = center,
+                style = Stroke(width = 1.dp.toPx())
+            )
 
             // Primary ring
             val ringColor = when (orbState) {
                 NovaOrbState.ERROR -> NovaColors.SignalRed
-                NovaOrbState.STANDBY -> NovaColors.DeepRed.copy(alpha = 0.85f)
+                NovaOrbState.STANDBY -> NovaColors.SignalRed.copy(alpha = 0.75f)
                 else -> NovaColors.SignalRed
             }
             drawCircle(
                 color = ringColor,
                 radius = outerR,
                 center = center,
-                style = Stroke(width = if (orbState == NovaOrbState.LISTENING) 2.6.dp.toPx() else 1.6.dp.toPx())
+                style = Stroke(width = if (orbState == NovaOrbState.LISTENING) 2.6.dp.toPx() else 1.8.dp.toPx())
             )
 
-            // Segmented rotating HUD arcs for LISTENING / PROCESSING / SPEAKING
-            if (!reducedMotion && (orbState == NovaOrbState.PROCESSING || orbState == NovaOrbState.LISTENING || orbState == NovaOrbState.SPEAKING)) {
+            // Subtle scan arcs in standby and rotating HUD arcs in active states
+            if (!reducedMotion) {
                 val arcR = outerR + 6.dp.toPx()
                 val arcRectTopLeft = Offset(center.x - arcR, center.y - arcR)
                 val arcSize = Size(arcR * 2f, arcR * 2f)
-                for (seg in 0 until 3) {
+                val segCount = if (orbState == NovaOrbState.STANDBY) 2 else 3
+                val sweep = if (orbState == NovaOrbState.STANDBY) 34f else 52f
+                val angleOffset = if (orbState == NovaOrbState.STANDBY) spin * 0.35f else spin
+                for (seg in 0 until segCount) {
                     drawArc(
-                        color = if (seg == 0) NovaColors.White.copy(alpha = 0.8f) else NovaColors.SignalRed.copy(alpha = 0.75f),
-                        startAngle = spin + seg * 120f,
-                        sweepAngle = 52f,
+                        color = if (seg == 0 && orbState != NovaOrbState.STANDBY) {
+                            NovaColors.White.copy(alpha = 0.8f)
+                        } else {
+                            NovaColors.SignalRed.copy(alpha = if (orbState == NovaOrbState.STANDBY) 0.45f else 0.78f)
+                        },
+                        startAngle = angleOffset + seg * (360f / segCount),
+                        sweepAngle = sweep,
                         useCenter = false,
                         topLeft = arcRectTopLeft,
                         size = arcSize,
-                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Square)
+                        style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Square)
                     )
                 }
             }
@@ -149,7 +190,7 @@ fun NovaVoiceOrb(
                     val p1 = Offset(center.x + cos(angle) * outerR, center.y + sin(angle) * outerR)
                     val p2 = Offset(center.x + cos(angle) * (outerR + spikeLen), center.y + sin(angle) * (outerR + spikeLen))
                     drawLine(
-                        color = Color(0xCCFF263D),
+                        color = NovaColors.SignalRed.copy(alpha = 0.80f),
                         start = p1,
                         end = p2,
                         strokeWidth = 1.6.dp.toPx()

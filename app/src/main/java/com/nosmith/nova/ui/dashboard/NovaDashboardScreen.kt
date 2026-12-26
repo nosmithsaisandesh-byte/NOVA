@@ -51,6 +51,7 @@ import com.nosmith.nova.ui.components.NovaContextMenu
 import com.nosmith.nova.ui.components.NovaCyberSwitch
 import com.nosmith.nova.ui.components.NovaDotMatrixReveal
 import com.nosmith.nova.ui.components.NovaHudFrame
+import com.nosmith.nova.ui.components.NovaOrbState
 import com.nosmith.nova.ui.components.NovaSectionHeader
 import com.nosmith.nova.ui.components.NovaSheetAction
 import com.nosmith.nova.ui.components.NovaSkeletonCard
@@ -58,6 +59,7 @@ import com.nosmith.nova.ui.components.NovaStatusTag
 import com.nosmith.nova.ui.components.NovaSwipeReminderRow
 import com.nosmith.nova.ui.components.NovaTextDecoder
 import com.nosmith.nova.ui.components.NovaTooltip
+import com.nosmith.nova.ui.components.NovaVoiceOrb
 import com.nosmith.nova.ui.components.novaDragAndLift
 import com.nosmith.nova.ui.components.novaLightSweep
 import com.nosmith.nova.ui.hud.NovaAdaptiveHud
@@ -93,6 +95,7 @@ fun NovaDashboardScreen(
     onSnoozeReminder: (Long, Int) -> Unit = { _, _ -> },
     assistantName: String = "NOVA",
     wakePhrase: String = "Hey NOVA",
+    detectedLanguageLabel: String? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -126,19 +129,89 @@ fun NovaDashboardScreen(
         ) {
             item(key = "adaptive_hud", contentType = "hud") {
                 NovaDotMatrixReveal(revealKey = "hud_${activeAlert?.id ?: 0L}") {
-                    NovaAdaptiveHud(
-                        speechState = speechState,
-                        activeAlert = activeAlert,
-                        masterEnabled = masterEnabled,
-                        onStartListening = onStartVoice,
-                        onStopListening = onStopVoice,
-                        onDismissError = onDismissVoiceError,
-                        onCompleteAlert = onCompleteReminder,
-                        onTerminateAlert = onTerminateReminder,
-                        onSnoozeAlert = onSnoozeReminder,
-                        assistantName = assistantName,
-                        wakePhrase = wakePhrase
-                    )
+                    if (activeAlert != null) {
+                        NovaAdaptiveHud(
+                            speechState = speechState,
+                            activeAlert = activeAlert,
+                            masterEnabled = masterEnabled,
+                            onStartListening = onStartVoice,
+                            onStopListening = onStopVoice,
+                            onDismissError = onDismissVoiceError,
+                            onCompleteAlert = onCompleteReminder,
+                            onTerminateAlert = onTerminateReminder,
+                            onSnoozeAlert = onSnoozeReminder,
+                            assistantName = assistantName,
+                            wakePhrase = wakePhrase
+                        )
+                    } else {
+                        val orbState = when {
+                            !masterEnabled -> NovaOrbState.ERROR
+                            speechState is SpeechState.Listening -> NovaOrbState.LISTENING
+                            speechState is SpeechState.Result -> NovaOrbState.PROCESSING
+                            speechState is SpeechState.Error -> NovaOrbState.ERROR
+                            else -> NovaOrbState.STANDBY
+                        }
+                        val normalizedRms = (speechState as? SpeechState.Listening)?.rmsLevel ?: 0f
+                        val upperName = assistantName.uppercase()
+                        val stateTitle = when (orbState) {
+                            NovaOrbState.LISTENING -> "$upperName // LISTENING"
+                            NovaOrbState.PROCESSING -> "$upperName // PROCESSING"
+                            NovaOrbState.SPEAKING -> "$upperName // SPEAKING"
+                            NovaOrbState.ERROR -> if (!masterEnabled) "$upperName // SYSTEM OFF" else "$upperName // ERROR — TAP TO RETRY"
+                            NovaOrbState.STANDBY -> "$upperName // STANDBY"
+                        }
+                        val subText = when (speechState) {
+                            is SpeechState.Listening -> speechState.partialText.ifBlank { "SPEAK COMMAND..." }
+                            is SpeechState.Result -> speechState.text
+                            is SpeechState.Error -> speechState.message
+                            else -> if (masterEnabled) "SAY \"$wakePhrase\" OR TAP ORB" else "MASTER ENGINE DISARMED"
+                        }
+
+                        NovaHudFrame(
+                            borderColor = if (orbState == NovaOrbState.LISTENING || masterEnabled) NovaColors.SignalRed else NovaColors.BorderDim,
+                            containerColor = NovaColors.Graphite,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                NovaVoiceOrb(
+                                    orbState = orbState,
+                                    rmsLevel = normalizedRms,
+                                    assistantName = assistantName,
+                                    size = 152.dp,
+                                    onClick = {
+                                        haptics.pulseButtonPress()
+                                        if (speechState is SpeechState.Listening) {
+                                            onStopVoice()
+                                        } else if (masterEnabled) {
+                                            onStartVoice()
+                                        }
+                                    }
+                                )
+                                Text(
+                                    text = stateTitle,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = NovaColors.White
+                                )
+                                Text(
+                                    text = subText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (orbState == NovaOrbState.LISTENING) NovaColors.SignalRed else NovaColors.Muted
+                                )
+                                if (!detectedLanguageLabel.isNullOrBlank()) {
+                                    NovaStatusTag(
+                                        label = "DETECTED: $detectedLanguageLabel",
+                                        active = true
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

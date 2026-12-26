@@ -65,7 +65,15 @@ class ReminderAlertActivity : ComponentActivity() {
         val targetId = intent.getLongExtra(ReminderScheduler.EXTRA_REMINDER_ID, -1L)
 
         setContent {
-            NovaTheme {
+            val themePreset by app.preferences.themePreset.collectAsStateWithLifecycle()
+            val customAccentArgb by app.preferences.customAccentArgb.collectAsStateWithLifecycle()
+            val darkGraphiteSurface by app.preferences.darkGraphiteSurface.collectAsStateWithLifecycle()
+
+            NovaTheme(
+                preset = themePreset,
+                customAccentArgb = customAccentArgb,
+                darkGraphiteSurface = darkGraphiteSurface
+            ) {
                 val reducedMotion by app.preferences.reducedMotion
                     .collectAsStateWithLifecycle()
                 val activeAlert by app.repository.observeActiveAlert()

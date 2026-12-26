@@ -6,13 +6,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -24,10 +30,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.nosmith.nova.NovaApplication
 import com.nosmith.nova.domain.model.NovaLanguage
+import com.nosmith.nova.domain.model.NovaThemePreset
+import com.nosmith.nova.domain.model.NovaWakeSensitivity
 import com.nosmith.nova.haptics.NovaHapticsEngine
 import com.nosmith.nova.notification.NovaTtsVoiceOption
 import com.nosmith.nova.notification.NovaVoiceAudit
@@ -47,6 +57,7 @@ import com.nosmith.nova.ui.theme.NovaColors
  * Exposes Male/Female Voice Profiles, independent Rate & Pitch sliders,
  * 1-second repeat interval control, Android permissions, and local data wipe.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NovaSettingsScreen(
     masterEnabled: Boolean,
@@ -98,6 +109,15 @@ fun NovaSettingsScreen(
     onUpdateWakePhrase: (String) -> Unit = {},
     onResetIdentity: () -> Unit = {},
     onSelectLanguage: (NovaLanguage) -> Unit = {},
+    themePreset: NovaThemePreset = NovaThemePreset.NOSMITH_RED,
+    customAccentArgb: Long = NovaThemePreset.NOSMITH_RED.primaryArgb,
+    darkGraphiteSurface: Boolean = false,
+    wakeSensitivity: NovaWakeSensitivity = NovaWakeSensitivity.BALANCED,
+    onSelectThemePreset: (NovaThemePreset) -> Unit = {},
+    onSelectCustomAccent: (Long) -> Unit = {},
+    onToggleDarkGraphiteSurface: (Boolean) -> Unit = {},
+    onResetTheme: () -> Unit = {},
+    onSelectWakeSensitivity: (NovaWakeSensitivity) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -231,6 +251,173 @@ fun NovaSettingsScreen(
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (langReady || language == NovaLanguage.AUTO) NovaColors.Muted else NovaColors.SignalRed
+                    )
+                }
+            }
+        }
+
+        item {
+            NovaSectionHeader(title = "THEMES & APPEARANCE", trailing = themePreset.displayName.uppercase())
+        }
+
+        item {
+            val presets = remember { NovaThemePreset.standardPresets }
+            val customSwatches = remember {
+                listOf(
+                    0xFFFF263DL, 0xFFFF5E00L, 0xFFFFD600L, 0xFF00FF9DL,
+                    0xFF00E5FFL, 0xFF6366F1L, 0xFFFF2EB2L, 0xFFFFFFFFL
+                )
+            }
+            NovaHudFrame(
+                borderColor = NovaColors.SignalRed,
+                containerColor = NovaColors.Graphite,
+                showScanlines = false
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "THEME PRESETS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        presets.forEach { preset ->
+                            val selected = themePreset == preset
+                            Row(
+                                modifier = Modifier
+                                    .border(
+                                        1.dp,
+                                        if (selected) Color(preset.primaryArgb) else NovaColors.BorderDim
+                                    )
+                                    .background(
+                                        if (selected) Color(preset.deepArgb).copy(alpha = 0.45f)
+                                        else NovaColors.TrueBlack
+                                    )
+                                    .clickable { onSelectThemePreset(preset) }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(preset.primaryArgb))
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = preset.displayName.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) NovaColors.White else NovaColors.Muted
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "CUSTOM ACCENT PALETTE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.Muted
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        customSwatches.forEach { argb ->
+                            val isSelected = themePreset == NovaThemePreset.CUSTOM && customAccentArgb == argb
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(argb))
+                                    .border(
+                                        width = if (isSelected) 2.5.dp else 1.dp,
+                                        color = if (isSelected) NovaColors.White else NovaColors.BorderDim,
+                                        shape = CircleShape
+                                    )
+                                    .clickable { onSelectCustomAccent(argb) }
+                            )
+                        }
+                    }
+
+                    SettingSwitchRow(
+                        title = "DARK GRAPHITE SURFACE",
+                        subtitle = "Switch base background from True Black (#000000) to Dark Graphite",
+                        checked = darkGraphiteSurface,
+                        haptics = haptics,
+                        onCheckedChange = onToggleDarkGraphiteSurface
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, NovaColors.SignalRed)
+                            .background(NovaColors.TrueBlack)
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = "LIVE PREVIEW // ${themePreset.displayName.uppercase()}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = NovaColors.SignalRed
+                            )
+                            Text(
+                                text = if (darkGraphiteSurface) "SURFACE: DARK GRAPHITE" else "SURFACE: TRUE BLACK",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NovaColors.Muted
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .border(1.dp, NovaColors.BorderDim)
+                                .background(NovaColors.Graphite)
+                                .clickable { onResetTheme() }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text("RESET", style = MaterialTheme.typography.labelSmall, color = NovaColors.White)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            NovaSectionHeader(title = "WAKE SENSITIVITY")
+        }
+
+        item {
+            val levels = remember { NovaWakeSensitivity.entries }
+            val selectedLevelIdx = levels.indexOf(wakeSensitivity).coerceAtLeast(0)
+            NovaHudFrame(
+                borderColor = NovaColors.BorderDim,
+                containerColor = NovaColors.Graphite,
+                showScanlines = false
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    NovaStretchySegmentedBar(
+                        options = levels.map { it.displayName.uppercase() },
+                        selectedIndex = selectedLevelIdx,
+                        onSelect = { idx -> onSelectWakeSensitivity(levels[idx]) },
+                        haptics = haptics
+                    )
+                    Text(
+                        text = "THRESHOLD: ${(wakeSensitivity.minConfidence * 100).toInt()}% • PREVENTS FALSE ACTIVATIONS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.Muted
                     )
                 }
             }

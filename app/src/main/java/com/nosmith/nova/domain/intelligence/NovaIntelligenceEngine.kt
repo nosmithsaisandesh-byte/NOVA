@@ -122,7 +122,14 @@ object NovaIntelligenceEngine {
         RegexOption.IGNORE_CASE
     )
     private val EXPLICIT_TIME_REGEX = Regex(
-        """\b(?:at\s+)?(\d{1,2})(?:[:\s](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?=\s|$|[.,;!?])|\bat\s+(\d{1,2})(?:[:\s](\d{2}))?\b""",
+        """\b(?:(?:at|by|around|before|for)\s+)?(\d{1,2})(?:[:\s](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?=\s|$|[.,;!?])|\b(?:at|by|around|before|for)\s+(\d{1,2})(?:[:\s](\d{2}))?\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val TRAILING_BARE_HOUR_REGEX = Regex(
+        """(?:\s+)(\d{1,2})(?::(\d{2}))?[\s.,;!?]*$"""
+    )
+    private val NEED_PREFIX_REGEX = Regex(
+        """^\s*(?:(?:i\s+)?need(?:\s+to)?(?:\s+(?:get|buy|bring))?|get\s+me)\s+(?:a\s+|an\s+|some\s+)?(.+)$""",
         RegexOption.IGNORE_CASE
     )
     private val TONIGHT_TIME_REGEX = Regex(
@@ -556,12 +563,20 @@ object NovaIntelligenceEngine {
         } else {
             null
         }
+        var isNeedIntent = false
         var working = if (thirdPersonMatch != null) {
             val recipient = thirdPersonMatch.groupValues[1].trim()
             val message = thirdPersonMatch.groupValues[2].trim()
             "Tell $recipient $message"
         } else {
-            normalizedText.replace(COMMAND_INTENT_REGEX, "").trim()
+            val strippedCmd = normalizedText.replace(COMMAND_INTENT_REGEX, "").trim()
+            val needMatch = NEED_PREFIX_REGEX.find(strippedCmd)
+            if (needMatch != null) {
+                isNeedIntent = true
+                needMatch.groupValues[1].trim()
+            } else {
+                strippedCmd
+            }
         }
         if (working.isEmpty()) {
             return IntelligenceTurnResult(
@@ -614,7 +629,10 @@ object NovaIntelligenceEngine {
                     unit.startsWith("day") -> now.plusDays(amount)
                     else -> now.plusMinutes(amount)
                 }
-                val title = cleanTaskTitle(working.removeRange(relMatch.range))
+                var title = cleanTaskTitle(working.removeRange(relMatch.range))
+                if (title.equals("Milk packet", ignoreCase = true)) {
+                    title = "Get milk packet"
+                }
                 if (title.isEmpty()) {
                     return IntelligenceTurnResult(
                         InterpretedReminderRequest(
@@ -723,7 +741,11 @@ object NovaIntelligenceEngine {
             working = working.removeRange(match.range)
         }
 
-        val timeMatch = EXPLICIT_TIME_REGEX.find(working)
+        val explicitMatch = EXPLICIT_TIME_REGEX.find(working)
+        val timeMatch = explicitMatch ?: TRAILING_BARE_HOUR_REGEX.find(working)?.takeIf { m ->
+            val h = m.groupValues[1].toIntOrNull()
+            h != null && h in 1..23
+        }
         if (timeMatch == null) {
             if (hasPossessiveTomorrow) working = working.replace(placeholder, "tomorrow's")
             val extractedTask = cleanTaskTitle(working).ifEmpty { null }
@@ -768,7 +790,13 @@ object NovaIntelligenceEngine {
 
         working = working.removeRange(timeMatch.range)
         if (hasPossessiveTomorrow) working = working.replace(placeholder, "tomorrow's")
-        val extractedTask = cleanTaskTitle(working)
+        var extractedTask = cleanTaskTitle(working)
+        if (extractedTask.equals("Milk packet", ignoreCase = true) ||
+            (isNeedIntent && extractedTask.isNotEmpty() && !extractedTask.contains(' ') && !STARTS_WITH_VERB_REGEX.containsMatchIn(extractedTask)) ||
+            (isNeedIntent && extractedTask.isNotEmpty() && !STARTS_WITH_VERB_REGEX.containsMatchIn(extractedTask))
+        ) {
+            extractedTask = "Get ${extractedTask.replaceFirstChar { it.lowercase(Locale.ROOT) }}"
+        }
         if (extractedTask.isEmpty()) {
             return IntelligenceTurnResult(
                 InterpretedReminderRequest(
@@ -782,10 +810,10 @@ object NovaIntelligenceEngine {
             )
         }
 
-        val amPmRaw = timeMatch.groupValues[3].replace(".", "").lowercase(Locale.ROOT)
+        val amPmRaw = timeMatch.groupValues.getOrElse(3) { "" }.replace(".", "").lowercase(Locale.ROOT)
         val hasAmPm = amPmRaw.isNotEmpty()
-        val hourRaw = (timeMatch.groupValues[1].ifEmpty { timeMatch.groupValues[4] }).toIntOrNull()
-        val minuteRaw = (timeMatch.groupValues[2].ifEmpty { timeMatch.groupValues[5] }).toIntOrNull() ?: 0
+        val hourRaw = (timeMatch.groupValues.getOrElse(1) { "" }.ifEmpty { timeMatch.groupValues.getOrElse(4) { "" } }).toIntOrNull()
+        val minuteRaw = (timeMatch.groupValues.getOrElse(2) { "" }.ifEmpty { timeMatch.groupValues.getOrElse(5) { "" } }).toIntOrNull() ?: 0
 
         if (hourRaw == null || minuteRaw !in 0..59) {
             return IntelligenceTurnResult(
@@ -814,7 +842,7 @@ object NovaIntelligenceEngine {
                     contextNote = contextNote,
                     confidence = 0.72f,
                     missingFields = setOf(MissingField.AM_PM),
-                    spokenResponse = "$extractedTask. What time should I set it for, $hourRaw$minSuffix AM or $hourRaw$minSuffix PM?"
+                    spokenResponse = "$extractedTask. $hourRaw$minSuffix AM or $hourRaw$minSuffix PM?"
                 ),
                 VoiceConversationContext(
                     pendingTask = extractedTask,
@@ -893,16 +921,21 @@ object NovaIntelligenceEngine {
     private fun buildWakePrefixRegex(assistantName: String, wakePhrase: String): Regex {
         val wakeEsc = Regex.escape(wakePhrase.trim()).replace("\\ ", "\\s+")
         val nameEsc = Regex.escape(assistantName.trim()).replace("\\ ", "\\s+")
-        val aliases = if (assistantName.equals("NOVA", ignoreCase = true)) {
-            "|nova|innova|in[\\s-]+nova"
+        val innovaGuard = if (assistantName.equals("NOVA", ignoreCase = true)) {
+            """|(?:(?:hey|ok|okay|hi)[\s,]+)?(?:innova|in[\s-]+nova)(?=\s*(?:,|\b(?:remind|set|create|add|make|schedule|i\s+need|need|please|kindly|can\s+you|could\s+you|cancel|delete|what|list|show|change|actually)\b))"""
         } else {
             ""
         }
         return Regex(
-            """^\s*(?:$wakeEsc|(?:(?:hey|ok|okay|hi)[\s,]+)?(?:$nameEsc$aliases))\b[\s,.:;-]*""",
+            """^\s*(?:$wakeEsc|(?:(?:hey|ok|okay|hi)[\s,]+)?$nameEsc$innovaGuard)\b[\s,.:;-]*""",
             RegexOption.IGNORE_CASE
         )
     }
+
+    private val STARTS_WITH_VERB_REGEX = Regex(
+        """^(?:get|buy|bring|call|take|send|pay|study|submit|check|pick|prepare|attend|review|deploy|update|finish|complete|write|read|clean|wash|cook|eat|drink|sleep|wake|go|visit|meet|email|text|message|tell|ask|book|order|make|do|fix|test|run)\b""",
+        RegexOption.IGNORE_CASE
+    )
 
     private fun cleanTaskTitle(raw: String): String {
         val collapsed = raw

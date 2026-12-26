@@ -13,6 +13,9 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import com.nosmith.nova.domain.intelligence.DetectedLanguageResult
+import com.nosmith.nova.domain.intelligence.NovaLanguageDetector
+import com.nosmith.nova.domain.model.NovaLanguage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,9 +28,14 @@ sealed interface SpeechState {
     data class Listening(
         val partialText: String = "",
         val rmsLevel: Float = 0f,
-        val isOnDevice: Boolean = true
+        val isOnDevice: Boolean = true,
+        val detectedLanguageLabel: String? = null
     ) : SpeechState
-    data class Result(val text: String, val isOnDevice: Boolean) : SpeechState
+    data class Result(
+        val text: String,
+        val isOnDevice: Boolean,
+        val detectedLanguage: DetectedLanguageResult? = null
+    ) : SpeechState
     data class Error(val code: Int, val message: String) : SpeechState
 }
 
@@ -48,9 +56,14 @@ class NovaSpeechEngine(private val context: Context) {
     val state: StateFlow<SpeechState> = _state.asStateFlow()
 
     private var activeLanguageTag: String? = null
+    private var activeBiasingStrings: List<String> = emptyList()
 
-    fun startListening(languageTag: String? = activeLanguageTag) {
+    fun startListening(
+        languageTag: String? = activeLanguageTag,
+        biasingStrings: List<String> = activeBiasingStrings
+    ) {
         activeLanguageTag = languageTag
+        activeBiasingStrings = biasingStrings
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
@@ -63,7 +76,12 @@ class NovaSpeechEngine(private val context: Context) {
         }
         if (!isSessionActive.compareAndSet(false, true)) return
         val sessionId = sessionSeq.incrementAndGet()
-        startSession(sessionId, allowOnDevice = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S, languageTag = languageTag)
+        startSession(
+            sessionId = sessionId,
+            allowOnDevice = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+            languageTag = languageTag,
+            biasingStrings = biasingStrings
+        )
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
@@ -72,7 +90,12 @@ class NovaSpeechEngine(private val context: Context) {
         return runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }.getOrNull()
     }
 
-    private fun startSession(sessionId: Long, allowOnDevice: Boolean, languageTag: String?) {
+    private fun startSession(
+        sessionId: Long,
+        allowOnDevice: Boolean,
+        languageTag: String?,
+        biasingStrings: List<String>
+    ) {
         mainHandler.post {
             if (sessionId != sessionSeq.get()) {
                 isSessionActive.set(false)
@@ -133,7 +156,12 @@ class NovaSpeechEngine(private val context: Context) {
                             error == SpeechRecognizer.ERROR_NETWORK ||
                             error == 12 || error == 13)
                     ) {
-                        startSession(sessionId, allowOnDevice = false, languageTag = languageTag)
+                        startSession(
+                            sessionId = sessionId,
+                            allowOnDevice = false,
+                            languageTag = languageTag,
+                            biasingStrings = biasingStrings
+                        )
                         return
                     }
                     isSessionActive.set(false)
@@ -146,8 +174,20 @@ class NovaSpeechEngine(private val context: Context) {
                     isSessionActive.set(false)
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val best = matches?.firstOrNull()?.trim().orEmpty()
+                    val recognizerLang = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        results?.getString(SpeechRecognizer.DETECTED_LANGUAGE)
+                    } else {
+                        null
+                    }
+                    val explicitLang = NovaLanguage.entries.firstOrNull { it.tag == languageTag }
+                        ?: NovaLanguage.AUTO
                     if (best.isNotEmpty()) {
-                        _state.value = SpeechState.Result(best, usingOnDevice)
+                        val detected = NovaLanguageDetector.detect(
+                            transcript = best,
+                            recognizerDetectedTag = recognizerLang,
+                            explicitLanguage = explicitLang
+                        )
+                        _state.value = SpeechState.Result(best, usingOnDevice, detectedLanguage = detected)
                     } else {
                         _state.value = SpeechState.Error(
                             SpeechRecognizer.ERROR_NO_MATCH,
@@ -163,9 +203,24 @@ class NovaSpeechEngine(private val context: Context) {
                         ?.firstOrNull()
                         ?.trim()
                         .orEmpty()
+                    val recognizerLang = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        partialResults?.getString(SpeechRecognizer.DETECTED_LANGUAGE)
+                    } else {
+                        null
+                    }
+                    val explicitLang = NovaLanguage.entries.firstOrNull { it.tag == languageTag }
+                        ?: NovaLanguage.AUTO
                     val current = _state.value
                     if (current is SpeechState.Listening && partial.isNotEmpty()) {
-                        _state.value = current.copy(partialText = partial)
+                        val detected = NovaLanguageDetector.detect(
+                            transcript = partial,
+                            recognizerDetectedTag = recognizerLang,
+                            explicitLanguage = explicitLang
+                        )
+                        _state.value = current.copy(
+                            partialText = partial,
+                            detectedLanguageLabel = detected.displayLabel
+                        )
                     }
                 }
 
@@ -180,8 +235,29 @@ class NovaSpeechEngine(private val context: Context) {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, effectiveLang)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, effectiveLang)
+                if (languageTag != null) {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, effectiveLang)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, effectiveLang)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, effectiveLang)
+                    putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
+                    putStringArrayListExtra(
+                        RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES,
+                        arrayListOf("en-IN", "te-IN", "hi-IN")
+                    )
+                    putStringArrayListExtra(
+                        RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES,
+                        arrayListOf("en-IN", "te-IN", "hi-IN")
+                    )
+                } else {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, effectiveLang)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && biasingStrings.isNotEmpty()) {
+                    putStringArrayListExtra(
+                        RecognizerIntent.EXTRA_BIASING_STRINGS,
+                        ArrayList(biasingStrings.distinct())
+                    )
+                }
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, usingOnDevice)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
@@ -190,7 +266,12 @@ class NovaSpeechEngine(private val context: Context) {
             _state.value = SpeechState.Listening(isOnDevice = usingOnDevice)
             runCatching { instance.startListening(intent) }.onFailure {
                 if (usingOnDevice && platformAvailable) {
-                    startSession(sessionId, allowOnDevice = false, languageTag = languageTag)
+                    startSession(
+                        sessionId = sessionId,
+                        allowOnDevice = false,
+                        languageTag = languageTag,
+                        biasingStrings = biasingStrings
+                    )
                 } else {
                     isSessionActive.set(false)
                     _state.value = SpeechState.Error(

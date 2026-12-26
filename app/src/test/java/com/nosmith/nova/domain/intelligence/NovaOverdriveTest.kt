@@ -1,14 +1,20 @@
 package com.nosmith.nova.domain.intelligence
 
+import com.nosmith.nova.domain.model.NovaLanguage
+import com.nosmith.nova.domain.model.NovaThemePreset
 import com.nosmith.nova.domain.model.Reminder
 import com.nosmith.nova.domain.model.RepeatState
 import com.nosmith.nova.domain.scheduler.AlarmPhase
 import com.nosmith.nova.domain.scheduler.ReminderScheduleCalculator
+import com.nosmith.nova.ui.theme.NovaColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -106,5 +112,100 @@ class NovaOverdriveTest {
         assertEquals(RepeatState.SNOOZED, plan!!.nextRepeatState)
         assertEquals(AlarmPhase.PRE_ALERT, plan.phase)
         assertEquals(snoozeTarget - ReminderScheduleCalculator.PRE_ALERT_OFFSET_MILLIS, plan.triggerAtMillis)
+    }
+
+    @Test
+    fun `milk packet variations extract time and never ask Generic When`() {
+        val ambiguousCases = listOf(
+            "I need milk packet at 7",
+            "I need milk packet at 7.",
+            "need a milk packet by 7",
+            "Need milk packet 7",
+            "Hey NOVA, I need milk packet at 7",
+            "remind me milk packet 7",
+            "milk packet at 7"
+        )
+        for (input in ambiguousCases) {
+            val res = NovaIntelligenceEngine.interpret(input, now).interpretation
+            assertEquals("Failed task for: $input", "Get milk packet", res.cleanTaskTitle)
+            assertTrue("Expected AM_PM missing for: $input", MissingField.AM_PM in res.missingFields)
+            assertFalse("Must not mark TIME missing for: $input", MissingField.TIME in res.missingFields)
+            assertTrue("Expected 7 AM or 7 PM prompt for: $input", res.spokenResponse.contains("7 AM or 7 PM"))
+            assertFalse("Must not ask When for: $input", res.spokenResponse.contains("When", ignoreCase = true))
+        }
+
+        val explicitPm = NovaIntelligenceEngine.interpret("I need a milk packet by 7 PM", now).interpretation
+        assertTrue(explicitPm.isComplete)
+        assertEquals("Get milk packet", explicitPm.cleanTaskTitle)
+        assertEquals(LocalTime.of(19, 0), explicitPm.scheduledTime)
+
+        val tomorrow = NovaIntelligenceEngine.interpret("milk packet tomorrow at 7", now).interpretation
+        assertEquals("Get milk packet", tomorrow.cleanTaskTitle)
+        assertEquals(now.toLocalDate().plusDays(1), tomorrow.scheduledDate)
+        assertTrue(MissingField.AM_PM in tomorrow.missingFields)
+
+        val relative = NovaIntelligenceEngine.interpret("milk packet in 20 minutes", now).interpretation
+        assertTrue(relative.isComplete)
+        assertEquals("Get milk packet", relative.cleanTaskTitle)
+        assertEquals(now.plusMinutes(20), relative.scheduledDateTime)
+    }
+
+    @Test
+    fun `innova is stripped only as invocation prefix and preserved inside tasks`() {
+        val preserveInnova = NovaIntelligenceEngine.interpret(
+            "Remind me to research Innova at 7 PM",
+            now
+        ).interpretation
+        assertTrue(preserveInnova.isComplete)
+        assertEquals("Research Innova", preserveInnova.cleanTaskTitle)
+        assertEquals(LocalTime.of(19, 0), preserveInnova.scheduledTime)
+
+        val prefixRecovery = NovaIntelligenceEngine.interpret(
+            "Innova, remind me to call dad at 7 PM",
+            now
+        ).interpretation
+        assertTrue(prefixRecovery.isComplete)
+        assertEquals("Call dad", prefixRecovery.cleanTaskTitle)
+        assertEquals(LocalTime.of(19, 0), prefixRecovery.scheduledTime)
+    }
+
+    @Test
+    fun `auto language detector identifies telugu hindi english mixed and ambiguous utterances`() {
+        val te = NovaLanguageDetector.detect("రేపు ఉదయం పాలు తీసుకురా")
+        assertEquals(NovaLanguage.TE_IN, te.language)
+        assertEquals("te-IN", te.languageTag)
+        assertFalse(te.isMixed)
+
+        val hi = NovaLanguageDetector.detect("कल सुबह दूध लाना")
+        assertEquals(NovaLanguage.HI_IN, hi.language)
+        assertEquals("hi-IN", hi.languageTag)
+        assertFalse(hi.isMixed)
+
+        val teMixed = NovaLanguageDetector.detect("రేపు 7 PM కి milk packet తీసుకురా")
+        assertEquals(NovaLanguage.TE_IN, teMixed.language)
+        assertTrue(teMixed.isMixed)
+
+        val hiMixed = NovaLanguageDetector.detect("कल 7 PM को milk packet लाना")
+        assertEquals(NovaLanguage.HI_IN, hiMixed.language)
+        assertTrue(hiMixed.isMixed)
+
+        val en = NovaLanguageDetector.detect("Remind me to get milk packet at 7 PM")
+        assertEquals(NovaLanguage.EN_IN, en.language)
+        assertEquals("en-IN", en.languageTag)
+
+        val shortAmbiguous = NovaLanguageDetector.detect("Hey Nova")
+        assertEquals(DetectionSource.AMBIGUOUS_SHORT, shortAmbiguous.source)
+        assertNull(shortAmbiguous.language)
+    }
+
+    @Test
+    fun `theme presets and dark graphite surface resolve distinct palettes`() {
+        val red = NovaColors.resolvePalette(NovaThemePreset.NOSMITH_RED, 0L, darkGraphiteSurface = false)
+        val violet = NovaColors.resolvePalette(NovaThemePreset.CYBER_VIOLET, 0L, darkGraphiteSurface = false)
+        val customGraphite = NovaColors.resolvePalette(NovaThemePreset.CUSTOM, 0xFF00FF9DL, darkGraphiteSurface = true)
+
+        assertNotEquals(red.accent, violet.accent)
+        assertNotEquals(red.trueBlack, customGraphite.trueBlack)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF00FF9DL), customGraphite.accent)
     }
 }

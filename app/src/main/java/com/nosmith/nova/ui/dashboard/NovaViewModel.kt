@@ -59,6 +59,10 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     val assistantName: StateFlow<String> = preferences.assistantName
     val wakePhrase: StateFlow<String> = preferences.wakePhrase
     val language: StateFlow<NovaLanguage> = preferences.language
+    val themePreset: StateFlow<com.nosmith.nova.domain.model.NovaThemePreset> = preferences.themePreset
+    val customAccentArgb: StateFlow<Long> = preferences.customAccentArgb
+    val darkGraphiteSurface: StateFlow<Boolean> = preferences.darkGraphiteSurface
+    val wakeSensitivity: StateFlow<com.nosmith.nova.domain.model.NovaWakeSensitivity> = preferences.wakeSensitivity
     val speechState: StateFlow<SpeechState> = speechEngine.state
 
     private val _isVoiceOverlayVisible = MutableStateFlow(false)
@@ -76,6 +80,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     private val _isVoiceConfirmed = MutableStateFlow(false)
     val isVoiceConfirmed: StateFlow<Boolean> = _isVoiceConfirmed.asStateFlow()
 
+    private val _detectedLanguageLabel = MutableStateFlow<String?>(null)
+    val detectedLanguageLabel: StateFlow<String?> = _detectedLanguageLabel.asStateFlow()
+
     private val _toasts = MutableStateFlow<List<NovaToastMessage>>(emptyList())
     val toasts: StateFlow<List<NovaToastMessage>> = _toasts.asStateFlow()
 
@@ -88,8 +95,17 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             speechEngine.state.collect { state ->
-                if (state is SpeechState.Result) {
-                    handleVoiceTranscript(state.text)
+                when (state) {
+                    is SpeechState.Listening -> {
+                        if (!state.detectedLanguageLabel.isNullOrBlank()) {
+                            _detectedLanguageLabel.value = state.detectedLanguageLabel
+                        }
+                    }
+                    is SpeechState.Result -> {
+                        _detectedLanguageLabel.value = state.detectedLanguage?.displayLabel
+                        handleVoiceTranscript(state.text)
+                    }
+                    else -> Unit
                 }
             }
         }
@@ -112,10 +128,14 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         _extractedTaskHint.value = null
         _pendingVoiceCommand.value = null
         _isVoiceConfirmed.value = false
+        _detectedLanguageLabel.value = null
         isConfirmingVoice = false
         _isVoiceOverlayVisible.value = true
         speechEngine.reset()
-        speechEngine.startListening(preferences.getLanguage().tag)
+        speechEngine.startListening(
+            languageTag = preferences.getLanguage().tag,
+            biasingStrings = listOf(preferences.getWakePhrase(), preferences.getAssistantName())
+        )
     }
 
     fun stopVoiceCapture() {
@@ -594,6 +614,36 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun isLanguageSupported(lang: NovaLanguage): Boolean = app.announcer.isLanguageSupported(lang)
+
+    fun setThemePreset(preset: com.nosmith.nova.domain.model.NovaThemePreset) {
+        haptics.pulseTick()
+        preferences.setThemePreset(preset)
+        pushToast("THEME: ${preset.displayName.uppercase()}")
+    }
+
+    fun setCustomAccentArgb(argb: Long) {
+        haptics.pulseTick()
+        preferences.setCustomAccentArgb(argb)
+        pushToast("CUSTOM ACCENT APPLIED")
+    }
+
+    fun setDarkGraphiteSurface(enabled: Boolean) {
+        haptics.pulseTick()
+        preferences.setDarkGraphiteSurface(enabled)
+        pushToast(if (enabled) "SURFACE: DARK GRAPHITE" else "SURFACE: TRUE BLACK")
+    }
+
+    fun resetTheme() {
+        haptics.pulseButtonPress()
+        preferences.resetTheme()
+        pushToast("THEME RESET TO NOSMITH RED")
+    }
+
+    fun setWakeSensitivity(sensitivity: com.nosmith.nova.domain.model.NovaWakeSensitivity) {
+        haptics.pulseTick()
+        preferences.setWakeSensitivity(sensitivity)
+        pushToast("WAKE SENSITIVITY: ${sensitivity.displayName.uppercase()}")
+    }
 
     fun emergencySilence() {
         haptics.cancel()

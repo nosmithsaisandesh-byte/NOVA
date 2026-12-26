@@ -3,6 +3,8 @@ package com.nosmith.nova.data.preferences
 import android.content.Context
 import android.content.SharedPreferences
 import com.nosmith.nova.domain.model.NovaLanguage
+import com.nosmith.nova.domain.model.NovaThemePreset
+import com.nosmith.nova.domain.model.NovaWakeSensitivity
 import com.nosmith.nova.notification.NovaVoiceProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -81,6 +83,26 @@ class NovaPreferences(context: Context) {
         NovaLanguage.fromName(prefs.getString(KEY_LANGUAGE, NovaLanguage.AUTO.name))
     )
     val language: StateFlow<NovaLanguage> = _language.asStateFlow()
+
+    private val _themePreset = MutableStateFlow(
+        NovaThemePreset.fromName(prefs.getString(KEY_THEME_PRESET, NovaThemePreset.NOSMITH_RED.name))
+    )
+    val themePreset: StateFlow<NovaThemePreset> = _themePreset.asStateFlow()
+
+    private val _customAccentArgb = MutableStateFlow(
+        prefs.getLong(KEY_CUSTOM_ACCENT_ARGB, NovaThemePreset.NOSMITH_RED.primaryArgb)
+    )
+    val customAccentArgb: StateFlow<Long> = _customAccentArgb.asStateFlow()
+
+    private val _darkGraphiteSurface = MutableStateFlow(
+        prefs.getBoolean(KEY_DARK_GRAPHITE_SURFACE, false)
+    )
+    val darkGraphiteSurface: StateFlow<Boolean> = _darkGraphiteSurface.asStateFlow()
+
+    private val _wakeSensitivity = MutableStateFlow(
+        NovaWakeSensitivity.fromName(prefs.getString(KEY_WAKE_SENSITIVITY, NovaWakeSensitivity.BALANCED.name))
+    )
+    val wakeSensitivity: StateFlow<NovaWakeSensitivity> = _wakeSensitivity.asStateFlow()
 
     fun isMasterEnabled(): Boolean = _masterEnabled.value
     fun setMasterEnabled(enabled: Boolean) {
@@ -206,6 +228,46 @@ class NovaPreferences(context: Context) {
         _language.value = lang
     }
 
+    fun getThemePreset(): NovaThemePreset = _themePreset.value
+    fun setThemePreset(preset: NovaThemePreset) {
+        prefs.edit().putString(KEY_THEME_PRESET, preset.name).apply()
+        _themePreset.value = preset
+    }
+
+    fun getCustomAccentArgb(): Long = _customAccentArgb.value
+    fun setCustomAccentArgb(argb: Long) {
+        val opaque = argb or (0xFFL shl 24)
+        prefs.edit()
+            .putString(KEY_THEME_PRESET, NovaThemePreset.CUSTOM.name)
+            .putLong(KEY_CUSTOM_ACCENT_ARGB, opaque)
+            .apply()
+        _themePreset.value = NovaThemePreset.CUSTOM
+        _customAccentArgb.value = opaque
+    }
+
+    fun isDarkGraphiteSurface(): Boolean = _darkGraphiteSurface.value
+    fun setDarkGraphiteSurface(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DARK_GRAPHITE_SURFACE, enabled).apply()
+        _darkGraphiteSurface.value = enabled
+    }
+
+    fun resetTheme() {
+        prefs.edit()
+            .putString(KEY_THEME_PRESET, NovaThemePreset.NOSMITH_RED.name)
+            .putLong(KEY_CUSTOM_ACCENT_ARGB, NovaThemePreset.NOSMITH_RED.primaryArgb)
+            .putBoolean(KEY_DARK_GRAPHITE_SURFACE, false)
+            .apply()
+        _themePreset.value = NovaThemePreset.NOSMITH_RED
+        _customAccentArgb.value = NovaThemePreset.NOSMITH_RED.primaryArgb
+        _darkGraphiteSurface.value = false
+    }
+
+    fun getWakeSensitivity(): NovaWakeSensitivity = _wakeSensitivity.value
+    fun setWakeSensitivity(sensitivity: NovaWakeSensitivity) {
+        prefs.edit().putString(KEY_WAKE_SENSITIVITY, sensitivity.name).apply()
+        _wakeSensitivity.value = sensitivity
+    }
+
     fun clearAll() {
         prefs.edit().clear().apply()
         _masterEnabled.value = true
@@ -224,6 +286,10 @@ class NovaPreferences(context: Context) {
         _assistantName.value = DEFAULT_ASSISTANT_NAME
         _wakePhrase.value = DEFAULT_WAKE_PHRASE
         _language.value = NovaLanguage.AUTO
+        _themePreset.value = NovaThemePreset.NOSMITH_RED
+        _customAccentArgb.value = NovaThemePreset.NOSMITH_RED.primaryArgb
+        _darkGraphiteSurface.value = false
+        _wakeSensitivity.value = NovaWakeSensitivity.BALANCED
     }
 
     private fun normalizeWhitespace(input: String): String =
@@ -254,5 +320,9 @@ class NovaPreferences(context: Context) {
         private const val KEY_ASSISTANT_NAME = "assistant_name"
         private const val KEY_WAKE_PHRASE = "wake_phrase"
         private const val KEY_LANGUAGE = "language_mode"
+        private const val KEY_THEME_PRESET = "theme_preset"
+        private const val KEY_CUSTOM_ACCENT_ARGB = "custom_accent_argb"
+        private const val KEY_DARK_GRAPHITE_SURFACE = "dark_graphite_surface"
+        private const val KEY_WAKE_SENSITIVITY = "wake_sensitivity"
     }
 }

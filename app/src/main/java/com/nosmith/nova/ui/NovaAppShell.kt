@@ -130,7 +130,17 @@ fun NovaAppShell(
     onUpdateAssistantName: (String) -> Unit = {},
     onUpdateWakePhrase: (String) -> Unit = {},
     onResetIdentity: () -> Unit = {},
-    onSelectLanguage: (com.nosmith.nova.domain.model.NovaLanguage) -> Unit = {}
+    onSelectLanguage: (com.nosmith.nova.domain.model.NovaLanguage) -> Unit = {},
+    themePreset: com.nosmith.nova.domain.model.NovaThemePreset = com.nosmith.nova.domain.model.NovaThemePreset.NOSMITH_RED,
+    customAccentArgb: Long = com.nosmith.nova.domain.model.NovaThemePreset.NOSMITH_RED.primaryArgb,
+    darkGraphiteSurface: Boolean = false,
+    wakeSensitivity: com.nosmith.nova.domain.model.NovaWakeSensitivity = com.nosmith.nova.domain.model.NovaWakeSensitivity.BALANCED,
+    onSelectThemePreset: (com.nosmith.nova.domain.model.NovaThemePreset) -> Unit = {},
+    onSelectCustomAccent: (Long) -> Unit = {},
+    onToggleDarkGraphiteSurface: (Boolean) -> Unit = {},
+    onResetTheme: () -> Unit = {},
+    onSelectWakeSensitivity: (com.nosmith.nova.domain.model.NovaWakeSensitivity) -> Unit = {},
+    detectedLanguageLabel: String? = null
 ) {
     val context = LocalContext.current
     val haptics = remember(context) {
@@ -257,7 +267,8 @@ fun NovaAppShell(
                                 onDeleteReminder = onDeleteReminder,
                                 onSnoozeReminder = onSnoozeReminder,
                                 assistantName = assistantName,
-                                wakePhrase = wakePhrase
+                                wakePhrase = wakePhrase,
+                                detectedLanguageLabel = detectedLanguageLabel
                             )
 
                             1 -> NovaCreateScreen(
@@ -319,7 +330,16 @@ fun NovaAppShell(
                                 onUpdateAssistantName = onUpdateAssistantName,
                                 onUpdateWakePhrase = onUpdateWakePhrase,
                                 onResetIdentity = onResetIdentity,
-                                onSelectLanguage = onSelectLanguage
+                                onSelectLanguage = onSelectLanguage,
+                                themePreset = themePreset,
+                                customAccentArgb = customAccentArgb,
+                                darkGraphiteSurface = darkGraphiteSurface,
+                                wakeSensitivity = wakeSensitivity,
+                                onSelectThemePreset = onSelectThemePreset,
+                                onSelectCustomAccent = onSelectCustomAccent,
+                                onToggleDarkGraphiteSurface = onToggleDarkGraphiteSurface,
+                                onResetTheme = onResetTheme,
+                                onSelectWakeSensitivity = onSelectWakeSensitivity
                             )
                         }
                     }
