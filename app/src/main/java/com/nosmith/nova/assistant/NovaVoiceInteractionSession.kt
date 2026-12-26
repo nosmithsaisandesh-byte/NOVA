@@ -196,7 +196,7 @@ class NovaVoiceInteractionSession(context: Context) :
 
                         LaunchedEffect(summonToken) {
                             isSummoning = true
-                            delay(5500L)
+                            delay(2000L)
                             isSummoning = false
                         }
 

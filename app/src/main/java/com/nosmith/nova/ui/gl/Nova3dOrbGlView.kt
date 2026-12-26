@@ -37,6 +37,49 @@ import kotlin.math.sin
  * - Engineered gunmetal segmented gimbals + deep obsidian/crimson plasma core + restrained micro-particles.
  */
 @Composable
+fun Nova3dIntroGlView(
+    accentArgb: Long,
+    deepArgb: Long,
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val renderer = remember {
+        Nova3dAssistantOrbRenderer(
+            accentArgb = accentArgb,
+            deepArgb = deepArgb,
+            reducedMotion = false,
+            introDurationSec = 3.50f,
+            onIntroFinished = onFinished
+        )
+    }
+    renderer.updateState(
+        orbState = NovaOrbState.SUMMONING,
+        rmsLevel = 0f,
+        accentArgb = accentArgb,
+        deepArgb = deepArgb,
+        reducedMotion = false
+    )
+
+    val glView = remember(context) {
+        GLSurfaceView(context).apply {
+            setEGLContextClientVersion(2)
+            setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+            holder.setFormat(PixelFormat.TRANSLUCENT)
+            setRenderer(renderer)
+            renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+        }
+    }
+
+    DisposableEffect(glView) {
+        glView.onResume()
+        onDispose { glView.onPause() }
+    }
+
+    AndroidView(factory = { glView }, modifier = modifier)
+}
+
+@Composable
 fun Nova3dAssistantOrbGlView(
     summonToken: Int,
     orbState: NovaOrbState,
@@ -53,7 +96,8 @@ fun Nova3dAssistantOrbGlView(
         Nova3dAssistantOrbRenderer(
             accentArgb = accentArgb,
             deepArgb = deepArgb,
-            reducedMotion = reducedMotion
+            reducedMotion = reducedMotion,
+            introDurationSec = 2.00f
         )
     }
 
@@ -126,13 +170,18 @@ private data class RingSpec(
 private class Nova3dAssistantOrbRenderer(
     @Volatile private var accentArgb: Long,
     @Volatile private var deepArgb: Long,
-    @Volatile private var reducedMotion: Boolean
+    @Volatile private var reducedMotion: Boolean,
+    private val introDurationSec: Float = 2.00f,
+    private val onIntroFinished: (() -> Unit)? = null
 ) : GLSurfaceView.Renderer {
 
     @Volatile private var currentOrbState: NovaOrbState = NovaOrbState.SUMMONING
     @Volatile private var targetRms: Float = 0f
     @Volatile private var summonStartMs: Long = SystemClock.elapsedRealtime()
     @Volatile private var dismissStartMs: Long = -1L
+
+    private var finishedDispatched = false
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private var smoothRms = 0f
     private var smoothListening = 0f
@@ -248,6 +297,15 @@ private class Nova3dAssistantOrbRenderer(
         lastFrameMs = nowMs
         val elapsedSec = ((nowMs - summonStartMs) / 1000f).coerceAtLeast(0f)
 
+        if (onIntroFinished != null && elapsedSec >= introDurationSec && !finishedDispatched) {
+            finishedDispatched = true
+            mainHandler.post { onIntroFinished.invoke() }
+        }
+
+        // Scale timeline proportionally to introDurationSec (2.0s for power-button orb, 3.5s for startup circles)
+        val tScale = 5.50f / introDurationSec
+        val tScaled = elapsedSec * tScale
+
         // Smooth interactive state transitions
         val tgtListen = if (currentOrbState == NovaOrbState.LISTENING) 1f else 0f
         val tgtProc = if (currentOrbState == NovaOrbState.PROCESSING) 1f else 0f
@@ -298,17 +356,17 @@ private class Nova3dAssistantOrbRenderer(
         // 1.8 - 3.6s: Independent 3D axes rotation with smooth acceleration & directional motion blur
         // 3.6 - 4.6s: Rings contract and merge into the core
         // 4.6 - 5.5s: Cyberpunk AI reactor core stabilises and enters listening mode
-        val ignitionAlpha = smoothStep(0.00f, 0.75f, elapsedSec)
-        val merge = smoothStep(3.60f, 4.65f, elapsedSec)
-        val ringFadeOut = 1f - smoothStep(4.35f, 4.85f, elapsedSec)
-        val coreExpand = smoothStep(3.90f, 5.10f, elapsedSec)
-        val shellReveal = smoothStep(4.20f, 5.30f, elapsedSec)
+        val ignitionAlpha = smoothStep(0.00f, 0.75f, tScaled)
+        val merge = smoothStep(3.60f, 4.65f, tScaled)
+        val ringFadeOut = 1f - smoothStep(4.35f, 4.85f, tScaled)
+        val coreExpand = smoothStep(3.90f, 5.10f, tScaled)
+        val shellReveal = smoothStep(4.20f, 5.30f, tScaled)
 
         // 1. Ignition core / Engineered Cyberpunk AI Reactor Core
         val ignitionPulse = 0.11f * ignitionAlpha * (0.85f + 0.15f * sin(elapsedSec * 5f))
-        val baseCoreScale = if (elapsedSec < 3.90f) ignitionPulse else (0.11f + 0.89f * coreExpand)
+        val baseCoreScale = if (tScaled < 3.90f) ignitionPulse else (0.11f + 0.89f * coreExpand)
         val liveScale = 1f + smoothRms * 0.11f + speakPulse * 0.05f + 0.015f * sin(elapsedSec * 1.8f)
-        val coreAlpha = (if (elapsedSec < 3.90f) ignitionAlpha else 1f) * dismissAlpha
+        val coreAlpha = (if (tScaled < 3.90f) ignitionAlpha else 1f) * dismissAlpha
 
         if (coreAlpha > 0.01f) {
             drawReactorCore(
@@ -337,17 +395,17 @@ private class Nova3dAssistantOrbRenderer(
             GLES20.glDepthMask(true)
         }
 
-        // 3. 6 Progressive 3D Orbital Rings (0.8s – 4.85s intro only)
-        if (elapsedSec >= 0.78f && ringFadeOut > 0.01f && dismissAlpha > 0.01f) {
-            val accelRamp = smoothStep(1.80f, 4.50f, elapsedSec)
+        // 3. 6 Progressive 3D Orbital Rings (intro only)
+        if (tScaled >= 0.78f && ringFadeOut > 0.01f && dismissAlpha > 0.01f) {
+            val accelRamp = smoothStep(1.80f, 4.50f, tScaled)
             val accelBoost = 1f + 2.2f * accelRamp
-            val rotTime = (elapsedSec - 0.80f).coerceAtLeast(0f)
+            val rotTime = (tScaled - 0.80f).coerceAtLeast(0f)
 
             GLES20.glUniform1i(uModeLoc, 0)
 
             rings.forEachIndexed { idx, spec ->
                 val ringStart = 0.80f + spec.staggerDelaySec
-                val ringMaterialise = smoothStep(ringStart, ringStart + 0.55f, elapsedSec)
+                val ringMaterialise = smoothStep(ringStart, ringStart + 0.55f, tScaled)
                 if (ringMaterialise <= 0.01f) return@forEachIndexed
 
                 val ringAlpha = ringMaterialise * ringFadeOut * dismissAlpha
@@ -358,7 +416,7 @@ private class Nova3dAssistantOrbRenderer(
                 val precess = rotTime * 18f * (if (idx % 2 == 0) 1f else -1f)
 
                 val speedNorm = (abs(omega) / 360f).coerceIn(0f, 1.5f)
-                val blurSamples = if (elapsedSec < 1.80f) 2 else (4 + (speedNorm * 4f).toInt()).coerceIn(4, 8)
+                val blurSamples = if (tScaled < 1.80f) 2 else (4 + (speedNorm * 4f).toInt()).coerceIn(4, 8)
                 val trailStepDeg = omega * 0.013f
 
                 // Directional velocity motion blur samples
