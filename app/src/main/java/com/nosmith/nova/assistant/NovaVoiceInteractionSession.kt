@@ -8,8 +8,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -38,6 +41,7 @@ import com.nosmith.nova.ui.hud.AlertHud
 import com.nosmith.nova.ui.overlay.FloatingVoiceHud
 import com.nosmith.nova.ui.theme.NovaTheme
 import com.nosmith.nova.ui.theme.ProvideNovaMotion
+import com.nosmith.nova.ui.theme.novaFastDisplacement
 import com.nosmith.nova.voice.NovaSpeechEngine
 import com.nosmith.nova.voice.SpeechState
 import kotlinx.coroutines.CoroutineScope
@@ -66,6 +70,8 @@ class NovaVoiceInteractionSession(context: Context) :
     private var clarificationPrompt by mutableStateOf<String?>(null)
     private var extractedTaskHint by mutableStateOf<String?>(null)
     private var isConfirmed by mutableStateOf(false)
+    private var isSummoning by mutableStateOf(true)
+    private var summonToken by mutableStateOf(0)
     private var lastTranscript = ""
     private var lastTranscriptAt = 0L
     private var conversationContext: VoiceConversationContext? = null
@@ -185,8 +191,15 @@ class NovaVoiceInteractionSession(context: Context) :
                         val activeAlert by app.repository.observeActiveAlert()
                             .collectAsStateWithLifecycle(initialValue = null)
 
+                        LaunchedEffect(summonToken) {
+                            isSummoning = true
+                            delay(520L)
+                            isSummoning = false
+                        }
+
                         val orbState = when {
                             isConfirmed -> NovaOrbState.SUCCESS
+                            isSummoning -> NovaOrbState.SUMMONING
                             speechState is SpeechState.Listening -> NovaOrbState.LISTENING
                             speechState is SpeechState.Result -> NovaOrbState.PROCESSING
                             speechState is SpeechState.Error -> NovaOrbState.ERROR
@@ -196,12 +209,17 @@ class NovaVoiceInteractionSession(context: Context) :
 
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .fillMaxSize()
                                 .background(Color.Transparent)
-                                .padding(16.dp)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 20.dp),
+                            contentAlignment = androidx.compose.ui.Alignment.BottomCenter
                         ) {
                             Column(
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .novaFastDisplacement(triggerKey = summonToken, displacementY = 42f),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
                                 horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
                             ) {
                                 if (activeAlert != null) {
@@ -214,14 +232,57 @@ class NovaVoiceInteractionSession(context: Context) :
                                         }
                                     )
                                 }
+                                FloatingVoiceHud(
+                                    visible = true,
+                                    speechState = speechState,
+                                    pendingCommand = pendingCommand,
+                                    clarificationPrompt = clarificationPrompt,
+                                    extractedTaskHint = extractedTaskHint,
+                                    isConfirmed = isConfirmed,
+                                    onConfirmCommand = {
+                                        val cmd = pendingCommand ?: return@FloatingVoiceHud
+                                        sessionScope.launch {
+                                            app.repository.createReminder(
+                                                title = cmd.taskTitle,
+                                                scheduledAtMillis = cmd.scheduledDateTime.toInstant().toEpochMilli(),
+                                                timezoneId = cmd.scheduledDateTime.zone.id
+                                            )
+                                            isConfirmed = true
+                                            app.haptics.pulseSuccess()
+                                            app.soundEngine.play(NovaSoundEffect.SUCCESS)
+                                            delay(900L)
+                                            finish()
+                                        }
+                                    },
+                                    onRetry = {
+                                        clarificationPrompt = null
+                                        extractedTaskHint = null
+                                        pendingCommand = null
+                                        isConfirmed = false
+                                        app.soundEngine.play(NovaSoundEffect.MIC_ON)
+                                        speechEngine.startListening(
+                                            languageTag = app.preferences.getLanguage().tag,
+                                            biasingStrings = listOf(
+                                                app.preferences.getWakePhrase(),
+                                                app.preferences.getAssistantName()
+                                            )
+                                        )
+                                    },
+                                    onDismiss = {
+                                        app.soundEngine.play(NovaSoundEffect.MIC_OFF)
+                                        app.haptics.pulseMicOff()
+                                        finish()
+                                    }
+                                )
                                 NovaVoiceOrb(
                                     orbState = orbState,
                                     rmsLevel = rmsLevel,
                                     assistantName = assistantName,
-                                    size = 136.dp,
+                                    size = 148.dp,
                                     orbStyle = orbStyle,
                                     orbScale = orbScale,
                                     glowStrength = orbGlow,
+                                    playSummonRingsOnMount = true,
                                     onClick = {
                                         if (speechState is SpeechState.Listening) {
                                             speechEngine.stopListening()
@@ -236,50 +297,8 @@ class NovaVoiceInteractionSession(context: Context) :
                                         }
                                     }
                                 )
-                                FloatingVoiceHud(
-                                visible = true,
-                                speechState = speechState,
-                                pendingCommand = pendingCommand,
-                                clarificationPrompt = clarificationPrompt,
-                                extractedTaskHint = extractedTaskHint,
-                                isConfirmed = isConfirmed,
-                                onConfirmCommand = {
-                                    val cmd = pendingCommand ?: return@FloatingVoiceHud
-                                    sessionScope.launch {
-                                        app.repository.createReminder(
-                                            title = cmd.taskTitle,
-                                            scheduledAtMillis = cmd.scheduledDateTime.toInstant().toEpochMilli(),
-                                            timezoneId = cmd.scheduledDateTime.zone.id
-                                        )
-                                        isConfirmed = true
-                                        app.haptics.pulseSuccess()
-                                        app.soundEngine.play(NovaSoundEffect.SUCCESS)
-                                        delay(900L)
-                                        finish()
-                                    }
-                                },
-                                onRetry = {
-                                    clarificationPrompt = null
-                                    extractedTaskHint = null
-                                    pendingCommand = null
-                                    isConfirmed = false
-                                    app.soundEngine.play(NovaSoundEffect.MIC_ON)
-                                    speechEngine.startListening(
-                                        languageTag = app.preferences.getLanguage().tag,
-                                        biasingStrings = listOf(
-                                            app.preferences.getWakePhrase(),
-                                            app.preferences.getAssistantName()
-                                        )
-                                    )
-                                },
-                                onDismiss = {
-                                    app.soundEngine.play(NovaSoundEffect.MIC_OFF)
-                                    app.haptics.pulseMicOff()
-                                    finish()
-                                }
-                            )
+                            }
                         }
-                    }
                 }
                 }
             }
@@ -298,6 +317,7 @@ class NovaVoiceInteractionSession(context: Context) :
         clarificationPrompt = null
         extractedTaskHint = null
         isConfirmed = false
+        summonToken++
         speechEngine.startListening(
             languageTag = app.preferences.getLanguage().tag,
             biasingStrings = listOf(

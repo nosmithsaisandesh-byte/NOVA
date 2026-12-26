@@ -71,6 +71,7 @@ fun NovaVoiceOrb(
     orbStyle: NovaOrbStyle = NovaOrbStyle.LIQUID_CORE,
     orbScale: Float = 1.0f,
     glowStrength: Float = 1.0f,
+    playSummonRingsOnMount: Boolean = false,
     onLongClick: (() -> Unit)? = null
 ) {
     val motionConfig = rememberNovaMotionConfig()
@@ -108,14 +109,28 @@ fun NovaVoiceOrb(
     // Summon / Dismiss / Success pulse animatable
     val stateScale = remember { Animatable(1f) }
     val stateAlpha = remember { Animatable(1f) }
+    val summonRings = remember { Animatable(if (playSummonRingsOnMount && !reducedMotion) 0f else 1f) }
+
+    LaunchedEffect(playSummonRingsOnMount, reducedMotion) {
+        if (playSummonRingsOnMount && !reducedMotion) {
+            summonRings.snapTo(0f)
+            summonRings.animateTo(1f, tween(motionConfig.scaleDuration(560)))
+        } else {
+            summonRings.snapTo(1f)
+        }
+    }
 
     LaunchedEffect(orbState, reducedMotion) {
         when (orbState) {
             NovaOrbState.SUMMONING -> {
-                stateScale.snapTo(if (reducedMotion) 0.94f else 0.45f)
+                stateScale.snapTo(if (reducedMotion) 0.94f else 0.42f)
                 stateAlpha.snapTo(0.2f)
-                stateAlpha.animateTo(1f, tween(motionConfig.scaleDuration(140)))
+                stateAlpha.animateTo(1f, tween(motionConfig.scaleDuration(160)))
                 stateScale.animateTo(1f, NovaMotion.snappySpring())
+                if (!reducedMotion) {
+                    summonRings.snapTo(0f)
+                    summonRings.animateTo(1f, tween(motionConfig.scaleDuration(560)))
+                }
             }
             NovaOrbState.SUCCESS -> {
                 stateScale.animateTo(if (reducedMotion) 1.02f else 1.14f, tween(motionConfig.scaleDuration(120)))
@@ -394,6 +409,48 @@ fun NovaVoiceOrb(
                         end = p2,
                         strokeWidth = 1.6.dp.toPx()
                     )
+                }
+            }
+
+            // 7. Transient 3D biometric ring summon burst (active only during summon 0f..0.98f)
+            val sr = summonRings.value
+            if (!reducedMotion && sr < 0.98f) {
+                val converge = sr
+                val ringAlpha = (1f - sr) * 0.90f
+                val focal = outerR * 3.2f
+                val accel = sr * sr * 8.5f
+                val ringTilts = listOf(
+                    Triple(outerR * (1.42f - 0.38f * converge), 0.95f + accel * 0.6f, 0.45f + accel * 0.4f),
+                    Triple(outerR * (1.28f - 0.26f * converge), -0.75f - accel * 0.5f, 1.10f + accel * 0.7f),
+                    Triple(outerR * (1.16f - 0.14f * converge), 0.35f + accel * 0.8f, -0.85f + accel * 0.5f)
+                )
+                ringTilts.forEachIndexed { idx, (r, tx, ty) ->
+                    val cosX = cos(tx); val sinX = sin(tx)
+                    val cosY = cos(ty); val sinY = sin(ty)
+                    val cosZ = cos(accel); val sinZ = sin(accel)
+                    var prev: Offset? = null
+                    for (s in 0..40) {
+                        val theta = (s / 40f) * (2f * PI.toFloat())
+                        val x0 = r * cos(theta)
+                        val y0 = r * sin(theta)
+                        val x1 = x0 * cosZ - y0 * sinZ
+                        val y1 = x0 * sinZ + y0 * cosZ
+                        val y2 = y1 * cosX
+                        val z2 = y1 * sinX
+                        val x3 = x1 * cosY + z2 * sinY
+                        val z3 = -x1 * sinY + z2 * cosY
+                        val sc = focal / (focal - z3)
+                        val pt = Offset(center.x + x3 * sc, center.y + y2 * sc)
+                        if (prev != null) {
+                            drawLine(
+                                color = (if (idx == 1) NovaColors.White else accent).copy(alpha = ringAlpha),
+                                start = prev!!,
+                                end = pt,
+                                strokeWidth = 1.8.dp.toPx()
+                            )
+                        }
+                        prev = pt
+                    }
                 }
             }
         }
