@@ -5,7 +5,8 @@ enum class NovaThemePreset(
     val primaryArgb: Long,
     val deepArgb: Long
 ) {
-    NOSMITH_RED("NOSMITH Red", 0xFFFF263DL, 0xFF850D20L),
+    NOSMITH_RED("NOS Crimson", 0xFFFF263DL, 0xFF850D20L),
+    OBSIDIAN("Obsidian", 0xFF9CA3AFL, 0xFF1F242DL),
     CRIMSON("Crimson", 0xFFDC143CL, 0xFF6B071BL),
     CYBER_VIOLET("Cyber Violet", 0xFF9D4EDDL, 0xFF4A148CL),
     ICE_BLUE("Ice Blue", 0xFF00E5FFL, 0xFF005B75L),
@@ -19,7 +20,7 @@ enum class NovaThemePreset(
             entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: NOSMITH_RED
 
         val standardPresets: List<NovaThemePreset> =
-            listOf(NOSMITH_RED, CRIMSON, CYBER_VIOLET, ICE_BLUE, TOXIC_GREEN, AMBER, MONOCHROME)
+            listOf(NOSMITH_RED, OBSIDIAN, CYBER_VIOLET, ICE_BLUE, TOXIC_GREEN, AMBER, MONOCHROME)
     }
 }
 

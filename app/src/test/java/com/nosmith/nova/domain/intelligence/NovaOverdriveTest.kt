@@ -248,5 +248,25 @@ class NovaOverdriveTest {
         assertEquals(NovaHapticPreset.SUBTLE, NovaHapticPreset.fromName("SUBTLE"))
         assertEquals(NovaSfxPreset.MINIMAL, NovaSfxPreset.fromName("MINIMAL"))
         assertEquals(8, NovaOrbState.entries.size)
+        assertTrue(NovaThemePreset.standardPresets.contains(NovaThemePreset.OBSIDIAN))
+    }
+
+    @Test
+    fun `directive voice phrases parse cleanly with exact task and time`() {
+        val deploy = NovaIntelligenceEngine.interpret("Hey NOVA, remind me to revise deployment at 7:30 AM.", now).interpretation
+        assertTrue(deploy.isComplete)
+        assertEquals("Revise deployment", deploy.cleanTaskTitle)
+        assertEquals(LocalTime.of(7, 30), deploy.scheduledTime)
+
+        val physics = NovaIntelligenceEngine.interpret("Remind me to study physics tomorrow at 6.", now).interpretation
+        assertEquals("Study physics", physics.cleanTaskTitle)
+        assertEquals(now.toLocalDate().plusDays(1), physics.scheduledDate)
+        assertTrue(MissingField.AM_PM in physics.missingFields)
+        assertFalse(physics.spokenResponse.contains("When", ignoreCase = true))
+
+        val dad = NovaIntelligenceEngine.interpret("NOVA, set a reminder to call dad at 8 PM.", now).interpretation
+        assertTrue(dad.isComplete)
+        assertEquals("Call dad", dad.cleanTaskTitle)
+        assertEquals(LocalTime.of(20, 0), dad.scheduledTime)
     }
 }

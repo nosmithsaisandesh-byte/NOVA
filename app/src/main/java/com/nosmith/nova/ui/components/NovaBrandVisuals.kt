@@ -2,12 +2,14 @@ package com.nosmith.nova.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -173,10 +175,12 @@ fun NovaLogo(
 }
 
 /**
- * Smooth Particle-to-Shape Morphing + Glitch Decoder Boot Sequence (ZERO bitmap background):
- *  - 72 particles converge into the pure-vector Cyberpunk N + orbital swoosh
- *  - Solid razor blades morph smoothly out of the converged particle nodes
- *  - Glitch decoder reveals "N Ø V A // NOSMITH.EXE" and transitions cleanly via vertical shutter.
+ * Cinematic 3D Biometric Ring Startup Reveal:
+ * 1. Tiny crimson energy point ignites on true black.
+ * 2. Thin luminous rings emerge and rotate on distinct 3D axes with front/behind perspective depth.
+ * 3. Rotation accelerates with lightweight directional trails, then converges into a dimensional sphere.
+ * 4. Sphere materialises with liquid-glass/crimson lighting, settles, and reveals NOVA.
+ * Skippable on tap; respects Reduce Motion with a fast fade.
  */
 @Composable
 fun NovaBootSequence(
@@ -197,119 +201,170 @@ fun NovaBootSequence(
         timeline.snapTo(0f)
         timeline.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 2400, easing = LinearEasing)
+            animationSpec = tween(durationMillis = 1900, easing = FastOutSlowInEasing)
         )
         onFinished()
     }
 
-    val particleTargets = remember {
-        val list = ArrayList<Offset>(72)
-        for (i in 0 until 18) list.add(Offset(0.29f, 0.18f + (i / 17f) * 0.42f))
-        for (i in 0 until 20) {
-            val f = i / 19f
-            list.add(Offset(0.29f + f * 0.42f, 0.18f + f * 0.42f))
-        }
-        for (i in 0 until 18) list.add(Offset(0.71f, 0.18f + (i / 17f) * 0.42f))
-        for (i in 0 until 16) {
-            val angle = (i / 16.0) * Math.PI * 2.0
-            val rx = 0.42 * cos(angle)
-            val ry = 0.15 * sin(angle)
-            val rad = Math.toRadians(-34.0)
-            list.add(
-                Offset(
-                    (0.50 + rx * cos(rad) - ry * sin(rad)).toFloat(),
-                    (0.39 + rx * sin(rad) + ry * cos(rad)).toFloat()
-                )
-            )
-        }
-        list
-    }
-
     AnimatedVisibility(
         visible = visible,
-        exit = shrinkVertically(
-            shrinkTowards = Alignment.CenterVertically,
-            animationSpec = NovaMotion.fastTween(180)
-        )
+        exit = fadeOut(animationSpec = NovaMotion.fastTween(180))
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(NovaColors.TrueBlack),
+                .background(NovaColors.TrueBlack)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onFinished
+                ),
             contentAlignment = Alignment.Center
         ) {
             val t = timeline.value
-            val morphP = (t / 0.56f).coerceIn(0f, 1f)
-            val smoothMorph = morphP * morphP * (3f - 2f * morphP)
-            val solidP = ((t - 0.42f) / 0.38f).coerceIn(0f, 1f)
+            val accent = NovaColors.SignalRed
+            val deep = NovaColors.DeepRed
             val decodeStage = when {
-                t < 0.30f -> 0
-                t < 0.60f -> 1
+                t < 0.35f -> 0
+                t < 0.70f -> 1
                 else -> 2
             }
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Canvas(modifier = Modifier.size(256.dp)) {
-                    val w = size.width
-                    val h = size.height
-                    val cx = w * 0.5f
-                    val cy = h * 0.39f
+                Canvas(modifier = Modifier.size(240.dp)) {
+                    val cx = size.width * 0.5f
+                    val cy = size.height * 0.5f
+                    val maxR = size.minDimension * 0.34f
+                    val focal = maxR * 3.4f
 
-                    // Particles converging into N + orbital ring
-                    var prevPos: Offset? = null
-                    particleTargets.forEachIndexed { idx, target ->
-                        val seed = idx * 1.73f
-                        val startX = 0.5f + 0.44f * cos(seed + t * 5f)
-                        val startY = 0.42f + 0.40f * sin(seed * 1.3f - t * 4f)
-                        val curPos = Offset(
-                            (startX + (target.x - startX) * smoothMorph) * w,
-                            (startY + (target.y - startY) * smoothMorph) * h
-                        )
-                        if (prevPos != null && idx % 3 != 0 && solidP < 0.9f) {
-                            drawLine(
-                                color = NovaColors.SignalRed.copy(alpha = 0.45f),
-                                start = prevPos!!,
-                                end = curPos,
-                                strokeWidth = 1.dp.toPx()
-                            )
+                    // Stage 1: Crimson energy point & ambient bloom
+                    val pointAlpha = (t / 0.16f).coerceIn(0f, 1f)
+                    val sphereP = ((t - 0.62f) / 0.28f).coerceIn(0f, 1f)
+                    val sphereR = maxR * (0.14f + 0.72f * sphereP)
+
+                    drawCircle(
+                        brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.42f * pointAlpha),
+                                deep.copy(alpha = 0.18f * pointAlpha),
+                                Color.Transparent
+                            ),
+                            center = Offset(cx, cy),
+                            radius = maxR * (0.45f + 0.95f * sphereP)
+                        ),
+                        radius = maxR * (0.45f + 0.95f * sphereP),
+                        center = Offset(cx, cy)
+                    )
+
+                    fun draw3dRing(
+                        radius: Float,
+                        tiltX: Float,
+                        tiltY: Float,
+                        spinZ: Float,
+                        ringColor: Color,
+                        strokePx: Float,
+                        drawBackHalf: Boolean
+                    ) {
+                        val segments = 56
+                        val cosX = cos(tiltX); val sinX = sin(tiltX)
+                        val cosY = cos(tiltY); val sinY = sin(tiltY)
+                        val cosZ = cos(spinZ); val sinZ = sin(spinZ)
+
+                        var prev: Offset? = null
+                        var prevZ = 0f
+                        for (i in 0..segments) {
+                            val theta = (i.toFloat() / segments) * (2f * Math.PI.toFloat())
+                            val x0 = radius * cos(theta)
+                            val y0 = radius * sin(theta)
+                            val x1 = x0 * cosZ - y0 * sinZ
+                            val y1 = x0 * sinZ + y0 * cosZ
+                            val y2 = y1 * cosX
+                            val z2 = y1 * sinX
+                            val x3 = x1 * cosY + z2 * sinY
+                            val z3 = -x1 * sinY + z2 * cosY
+
+                            val scale = focal / (focal - z3)
+                            val pt = Offset(cx + x3 * scale, cy + y2 * scale)
+                            if (prev != null) {
+                                val avgZ = (prevZ + z3) * 0.5f
+                                val isBack = avgZ < 0f
+                                if (isBack == drawBackHalf) {
+                                    val depthAlpha = if (isBack) 0.30f else 0.95f
+                                    drawLine(
+                                        color = ringColor.copy(alpha = ringColor.alpha * depthAlpha),
+                                        start = prev!!,
+                                        end = pt,
+                                        strokeWidth = strokePx * (if (isBack) 0.78f else 1.15f)
+                                    )
+                                }
+                            }
+                            prev = pt
+                            prevZ = z3
                         }
-                        if (solidP < 0.95f) {
-                            drawCircle(
-                                color = if (idx % 5 == 0) NovaColors.White else NovaColors.SignalRed,
-                                radius = (2.6f - smoothMorph * 0.8f).dp.toPx(),
-                                center = curPos
-                            )
-                        }
-                        prevPos = curPos
                     }
 
-                    // Smooth pure-vector N + orbital swoosh morphing out of converged nodes
-                    if (solidP > 0f) {
-                        val glitchShift = if (t in 0.78f..0.85f) 7.dp.toPx() else 0f
-                        rotate(degrees = -34f, pivot = Offset(cx, cy)) {
-                            drawArc(
-                                color = NovaColors.SignalRed,
-                                startAngle = -140f,
-                                sweepAngle = 360f * solidP,
-                                useCenter = false,
-                                topLeft = Offset(cx - w * 0.42f, cy - h * 0.15f),
-                                size = androidx.compose.ui.geometry.Size(w * 0.84f, h * 0.30f),
-                                style = Stroke(width = 2.4.dp.toPx())
+                    val ringReveal = ((t - 0.10f) / 0.25f).coerceIn(0f, 1f)
+                    val converge = ((t - 0.65f) / 0.30f).coerceIn(0f, 1f)
+                    val accel = t * t * 9.5f
+
+                    val ringConfigs = listOf(
+                        Triple(maxR * (1.05f - 0.16f * converge), 0.95f + accel * 0.6f, 0.45f + accel * 0.4f),
+                        Triple(maxR * (0.94f - 0.08f * converge), -0.75f - accel * 0.5f, 1.10f + accel * 0.7f),
+                        Triple(maxR * (0.82f + 0.04f * converge), 0.35f + accel * 0.8f, -0.85f + accel * 0.5f)
+                    )
+
+                    if (ringReveal > 0f) {
+                        val ringAlpha = ringReveal * (1f - converge * 0.25f)
+                        ringConfigs.forEachIndexed { idx, (r, tx, ty) ->
+                            val trailCount = if (t in 0.32f..0.78f) 2 else 1
+                            for (tr in 0 until trailCount) {
+                                val lag = tr * 0.22f
+                                val col = (if (idx == 1 && tr == 0) NovaColors.White else accent)
+                                    .copy(alpha = ringAlpha * (if (tr == 0) 0.9f else 0.24f))
+                                draw3dRing(r, tx - lag, ty - lag, accel - lag, col, 2.dp.toPx(), drawBackHalf = true)
+                            }
+                        }
+
+                        if (sphereP > 0.05f) {
+                            drawCircle(
+                                brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                    colors = listOf(
+                                        accent.copy(alpha = 0.28f * sphereP),
+                                        NovaColors.Graphite.copy(alpha = 0.65f * sphereP),
+                                        NovaColors.TrueBlack
+                                    ),
+                                    center = Offset(cx - sphereR * 0.28f, cy - sphereR * 0.28f),
+                                    radius = sphereR * 1.18f
+                                ),
+                                radius = sphereR,
+                                center = Offset(cx, cy)
+                            )
+                            drawCircle(
+                                color = accent.copy(alpha = 0.82f * sphereP),
+                                radius = sphereR,
+                                center = Offset(cx, cy),
+                                style = Stroke(width = 1.6.dp.toPx())
+                            )
+                        } else {
+                            drawCircle(
+                                color = NovaColors.White.copy(alpha = pointAlpha),
+                                radius = (3.5f + 2f * pointAlpha).dp.toPx(),
+                                center = Offset(cx, cy)
                             )
                         }
-                        val bw = 16.dp.toPx() * solidP
-                        val xL = w * 0.29f + glitchShift
-                        val xR = w * 0.71f - glitchShift
-                        val yTop = h * 0.18f
-                        val yBot = h * 0.60f
-                        drawLine(NovaColors.DeepRed, Offset(xL - 3f, yBot), Offset(xL - 3f, yTop), bw)
-                        drawLine(NovaColors.SignalRed, Offset(xL, yBot), Offset(xL, yTop), bw * 0.8f)
-                        drawLine(NovaColors.White, Offset(xL + 2f, yTop), Offset(xR + 2f, yBot), bw * 0.45f)
-                        drawLine(NovaColors.SignalRed, Offset(xL, yTop), Offset(xR, yBot), bw * 0.85f)
-                        drawLine(NovaColors.SignalRed, Offset(xR, yBot), Offset(xR, yTop), bw * 0.85f)
+
+                        ringConfigs.forEachIndexed { idx, (r, tx, ty) ->
+                            val trailCount = if (t in 0.32f..0.78f) 2 else 1
+                            for (tr in 0 until trailCount) {
+                                val lag = tr * 0.22f
+                                val col = (if (idx == 1 && tr == 0) NovaColors.White else accent)
+                                    .copy(alpha = ringAlpha * (if (tr == 0) 0.95f else 0.28f))
+                                draw3dRing(r, tx - lag, ty - lag, accel - lag, col, 2.2.dp.toPx(), drawBackHalf = false)
+                            }
+                        }
                     }
                 }
 
@@ -322,9 +377,9 @@ fun NovaBootSequence(
 
                 Text(
                     text = when {
-                        t < 0.56f -> "MORPHING PARTICLE MATRIX..."
-                        t < 0.85f -> "DECODING SIGNAL..."
-                        else -> "NOVA v1.0.0.1 // SYSTEM ONLINE"
+                        t < 0.35f -> "IGNITING CORE..."
+                        t < 0.70f -> "SYNCHRONISING 3D BIOMETRIC RINGS..."
+                        else -> "NOVA v1.1 // TAP TO SKIP"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = NovaColors.SignalRed

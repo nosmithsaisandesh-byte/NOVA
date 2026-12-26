@@ -1,6 +1,8 @@
 package com.nosmith.nova.ui.screens
 
 import android.app.DatePickerDialog
+import android.text.format.DateFormat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,9 +37,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nosmith.nova.ui.theme.NovaMotion
+import com.nosmith.nova.ui.theme.rememberNovaMotionConfig
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -88,7 +95,7 @@ fun NovaCreateScreen(
             .withNano(0)
     }
     var selectedDateTime by remember { mutableStateOf(initial) }
-    var use24HourFormat by remember { mutableStateOf(false) }
+    var use24HourFormat by remember { mutableStateOf(DateFormat.is24HourFormat(context)) }
     var isSubmitting by remember { mutableStateOf(false) }
     var isConfirmed by remember { mutableStateOf(false) }
 
@@ -466,9 +473,37 @@ private fun NovaRadialTimeDial(
     onMinuteSelected: (Int) -> Unit,
     onSwitchToMinutes: () -> Unit
 ) {
+    val context = LocalContext.current
+    val haptics = remember(context) {
+        (context.applicationContext as? NovaApplication)?.haptics ?: NovaHapticsEngine(context)
+    }
+    val motionConfig = rememberNovaMotionConfig()
     val activeValue = if (editingMinutes) minute else ((hour24 % 12).let { if (it == 0) 12 else it })
     val totalSteps = if (editingMinutes) 60 else 12
-    val angleRad = ((if (editingMinutes) minute else activeValue % 12).toFloat() / totalSteps.toFloat()) * (2f * PI.toFloat()) - (PI.toFloat() / 2f)
+    val targetDeg = ((if (editingMinutes) minute else activeValue % 12).toFloat() / totalSteps.toFloat()) * 360f - 90f
+
+    // Shortest-arc continuous angle so 350 -> 10 rotates smoothly without spinning backwards
+    var continuousDeg by remember { mutableStateOf(targetDeg) }
+    androidx.compose.runtime.LaunchedEffect(targetDeg) {
+        var delta = (targetDeg - continuousDeg) % 360f
+        if (delta > 180f) delta -= 360f
+        if (delta < -180f) delta += 360f
+        continuousDeg += delta
+    }
+
+    val animatedDeg by animateFloatAsState(
+        targetValue = continuousDeg,
+        animationSpec = if (motionConfig.reducedMotion) NovaMotion.fastTween(60) else NovaMotion.snappySpring(),
+        label = "clock_hand_deg"
+    )
+    val handDelta = kotlin.math.abs(continuousDeg - animatedDeg)
+    val angleRad = animatedDeg * (PI.toFloat() / 180f)
+    val accent = NovaColors.SignalRed
+    val whiteArgb = NovaColors.White.toArgb()
+    val mutedArgb = NovaColors.Muted.toArgb()
+    val accentArgb = accent.toArgb()
+
+    var lastTickVal by remember(editingMinutes) { mutableIntStateOf(activeValue) }
 
     fun handleTouch(offset: Offset, center: Offset) {
         val dx = offset.x - center.x
@@ -477,22 +512,31 @@ private fun NovaRadialTimeDial(
         if (deg < 0) deg += 360.0
         if (editingMinutes) {
             val m = ((deg / 6.0).roundToInt()) % 60
+            if (m != lastTickVal) {
+                lastTickVal = m
+                haptics.pulseTick()
+            }
             onMinuteSelected(m)
         } else {
             val h = ((deg / 30.0).roundToInt()) % 12
-            onHourSelected(if (h == 0) 12 else h)
+            val resolved = if (h == 0) 12 else h
+            if (resolved != lastTickVal) {
+                lastTickVal = resolved
+                haptics.pulseTick()
+            }
+            onHourSelected(resolved)
         }
     }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Canvas(
             modifier = Modifier
-                .size(196.dp)
+                .size(224.dp)
                 .pointerInput(editingMinutes) {
                     detectTapGestures { pos ->
                         val center = Offset(size.width / 2f, size.height / 2f)
@@ -511,7 +555,7 @@ private fun NovaRadialTimeDial(
                 }
         ) {
             val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = (size.minDimension / 2f) - 16.dp.toPx()
+            val radius = (size.minDimension / 2f) - 14.dp.toPx()
 
             drawCircle(
                 color = NovaColors.TrueBlack,
@@ -525,33 +569,61 @@ private fun NovaRadialTimeDial(
                 style = Stroke(width = 1.2.dp.toPx())
             )
 
-            // 12 radial tick markers
+            // Crisp clock numerals (never blurred)
+            val labelRadius = radius - 18.dp.toPx()
+            val textPaint = android.graphics.Paint().apply {
+                isAntiAlias = true
+                textAlign = android.graphics.Paint.Align.CENTER
+                textSize = 12.sp.toPx()
+                typeface = android.graphics.Typeface.MONOSPACE
+            }
             for (i in 0 until 12) {
                 val a = (i / 12f) * (2f * PI.toFloat()) - (PI.toFloat() / 2f)
-                val inner = Offset(center.x + cos(a) * (radius - 10.dp.toPx()), center.y + sin(a) * (radius - 10.dp.toPx()))
-                val outer = Offset(center.x + cos(a) * radius, center.y + sin(a) * radius)
-                drawLine(
-                    color = if (i % 3 == 0) NovaColors.SignalRed else NovaColors.Muted.copy(alpha = 0.45f),
-                    start = inner,
-                    end = outer,
-                    strokeWidth = if (i % 3 == 0) 2.dp.toPx() else 1.dp.toPx()
-                )
+                val label = if (editingMinutes) {
+                    String.format("%02d", (i * 5) % 60)
+                } else {
+                    if (i == 0) "12" else i.toString()
+                }
+                val isSelected = if (editingMinutes) minute == i * 5 else activeValue == (if (i == 0) 12 else i)
+                textPaint.color = if (isSelected) accentArgb else if (i % 3 == 0) whiteArgb else mutedArgb
+                textPaint.isFakeBoldText = isSelected
+                val lx = center.x + cos(a) * labelRadius
+                val ly = center.y + sin(a) * labelRadius - (textPaint.descent() + textPaint.ascent()) / 2f
+                drawContext.canvas.nativeCanvas.drawText(label, lx, ly, textPaint)
+            }
+
+            // Subtle motion trail ONLY while the hand is moving rapidly
+            if (!motionConfig.reducedMotion && !motionConfig.batteryFriendly && handDelta > 4f) {
+                val trailDir = if (continuousDeg > animatedDeg) -1f else 1f
+                for (tr in 1..2) {
+                    val trailRad = (animatedDeg + trailDir * tr * 6f) * (PI.toFloat() / 180f)
+                    val tTip = Offset(
+                        center.x + cos(trailRad) * (radius - 20.dp.toPx()),
+                        center.y + sin(trailRad) * (radius - 20.dp.toPx())
+                    )
+                    drawLine(
+                        color = accent.copy(alpha = 0.24f / tr),
+                        start = center,
+                        end = tTip,
+                        strokeWidth = 2.dp.toPx()
+                    )
+                }
             }
 
             // Active hand + selector node
             val tip = Offset(
-                center.x + cos(angleRad) * (radius - 18.dp.toPx()),
-                center.y + sin(angleRad) * (radius - 18.dp.toPx())
+                center.x + cos(angleRad) * (radius - 20.dp.toPx()),
+                center.y + sin(angleRad) * (radius - 20.dp.toPx())
             )
             drawLine(
-                color = NovaColors.SignalRed,
+                color = accent,
                 start = center,
                 end = tip,
                 strokeWidth = 2.4.dp.toPx()
             )
-            drawCircle(color = NovaColors.SignalRed, radius = 12.dp.toPx(), center = tip)
+            drawCircle(color = accent, radius = 12.dp.toPx(), center = tip)
             drawCircle(color = NovaColors.White, radius = 3.5.dp.toPx(), center = tip)
-            drawCircle(color = NovaColors.SignalRed, radius = 4.dp.toPx(), center = center)
+            drawCircle(color = accent, radius = 4.dp.toPx(), center = center)
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -563,7 +635,7 @@ private fun NovaRadialTimeDial(
             Text(
                 text = if (editingMinutes) "MIN" else if (hour24 >= 12) "PM" else "AM",
                 style = MaterialTheme.typography.labelSmall,
-                color = NovaColors.SignalRed
+                color = accent
             )
         }
     }

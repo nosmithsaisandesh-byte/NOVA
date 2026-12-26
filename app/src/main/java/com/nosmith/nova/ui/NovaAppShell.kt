@@ -175,6 +175,9 @@ fun NovaAppShell(
     var selectedTab by remember { mutableIntStateOf(0) }
     var showCreatorPage by remember { mutableStateOf(false) }
     var showBootSequence by remember { mutableStateOf(true) }
+    androidx.compose.runtime.LaunchedEffect(isVoiceOverlayVisible) {
+        if (isVoiceOverlayVisible) showBootSequence = false
+    }
     var sidePopupDismissedId by remember { mutableIntStateOf(-1) }
     val tabs = remember { listOf("HUD", "+ ARM", "SYS") }
     val completedCount = remember(reminders) { reminders.count { it.isCompleted } }

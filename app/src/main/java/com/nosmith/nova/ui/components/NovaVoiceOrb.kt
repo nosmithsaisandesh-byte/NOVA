@@ -210,19 +210,48 @@ fun NovaVoiceOrb(
                 )
             }
 
-            // 3. Deep near-black dimensional core
+            // 3. Deep near-black dimensional sphere core with 3D off-center lighting
+            val lightCenter = Offset(center.x - outerR * 0.28f, center.y - outerR * 0.28f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        if (orbStyle == NovaOrbStyle.GLASS) deep.copy(alpha = 0.28f) else NovaColors.Graphite.copy(alpha = 0.45f),
+                        if (orbStyle == NovaOrbStyle.GLASS) NovaColors.White.copy(alpha = 0.20f) else accent.copy(alpha = 0.18f),
+                        if (orbStyle == NovaOrbStyle.GLASS) deep.copy(alpha = 0.42f) else NovaColors.Graphite.copy(alpha = 0.62f),
                         NovaColors.TrueBlack
                     ),
-                    center = Offset(center.x - outerR * 0.22f, center.y - outerR * 0.22f),
-                    radius = outerR * 1.15f
+                    center = lightCenter,
+                    radius = outerR * 1.25f
                 ),
                 radius = outerR,
                 center = center
             )
+            // Subtle bottom-right rim light for spherical depth
+            drawArc(
+                color = accent.copy(alpha = 0.32f),
+                startAngle = 15f,
+                sweepAngle = 85f,
+                useCenter = false,
+                topLeft = Offset(center.x - outerR * 0.92f, center.y - outerR * 0.92f),
+                size = Size(outerR * 1.84f, outerR * 1.84f),
+                style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            // Subtle atmospheric particles orbiting the sphere
+            if (!reducedMotion && !motionConfig.batteryFriendly) {
+                val pCount = 8
+                val phase = (spin * PI / 180.0).toFloat() * 0.55f
+                for (i in 0 until pCount) {
+                    val a = phase + i * (2f * PI.toFloat() / pCount)
+                    val dist = outerR * (1.26f + 0.10f * sin(a * 2f + phase))
+                    val px = center.x + cos(a) * dist
+                    val py = center.y + sin(a) * dist * 0.88f
+                    drawCircle(
+                        color = if (i % 3 == 0) NovaColors.White.copy(alpha = 0.45f) else accent.copy(alpha = 0.55f),
+                        radius = (1.3f + (i % 2) * 0.6f).dp.toPx(),
+                        center = Offset(px, py)
+                    )
+                }
+            }
 
             // 4. Style-specific surface & energy geometry
             when (orbStyle) {
