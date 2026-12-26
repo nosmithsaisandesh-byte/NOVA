@@ -2,6 +2,16 @@ package com.nosmith.nova.data.preferences
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.nosmith.nova.domain.model.NovaAmbientMode
+import com.nosmith.nova.domain.model.NovaAnimSpeed
+import com.nosmith.nova.domain.model.NovaBlurStrength
+import com.nosmith.nova.domain.model.NovaHapticPreset
+import com.nosmith.nova.domain.model.NovaLanguage
+import com.nosmith.nova.domain.model.NovaMotionIntensity
+import com.nosmith.nova.domain.model.NovaOrbStyle
+import com.nosmith.nova.domain.model.NovaSfxPreset
+import com.nosmith.nova.domain.model.NovaThemePreset
+import com.nosmith.nova.domain.model.NovaWakeSensitivity
 import com.nosmith.nova.notification.NovaVoiceProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +75,91 @@ class NovaPreferences(context: Context) {
         prefs.getInt(KEY_REPEAT_INTERVAL_SECONDS, DEFAULT_REPEAT_INTERVAL_SECONDS).coerceIn(1, 120)
     )
     val repeatIntervalSeconds: StateFlow<Int> = _repeatIntervalSeconds.asStateFlow()
+
+    private val _assistantName = MutableStateFlow(
+        normalizeIdentity(prefs.getString(KEY_ASSISTANT_NAME, DEFAULT_ASSISTANT_NAME), DEFAULT_ASSISTANT_NAME)
+    )
+    val assistantName: StateFlow<String> = _assistantName.asStateFlow()
+
+    private val _wakePhrase = MutableStateFlow(
+        normalizeIdentity(prefs.getString(KEY_WAKE_PHRASE, DEFAULT_WAKE_PHRASE), DEFAULT_WAKE_PHRASE)
+    )
+    val wakePhrase: StateFlow<String> = _wakePhrase.asStateFlow()
+
+    private val _language = MutableStateFlow(
+        NovaLanguage.fromName(prefs.getString(KEY_LANGUAGE, NovaLanguage.AUTO.name))
+    )
+    val language: StateFlow<NovaLanguage> = _language.asStateFlow()
+
+    private val _themePreset = MutableStateFlow(
+        NovaThemePreset.fromName(prefs.getString(KEY_THEME_PRESET, NovaThemePreset.NOSMITH_RED.name))
+    )
+    val themePreset: StateFlow<NovaThemePreset> = _themePreset.asStateFlow()
+
+    private val _customAccentArgb = MutableStateFlow(
+        prefs.getLong(KEY_CUSTOM_ACCENT_ARGB, NovaThemePreset.NOSMITH_RED.primaryArgb)
+    )
+    val customAccentArgb: StateFlow<Long> = _customAccentArgb.asStateFlow()
+
+    private val _darkGraphiteSurface = MutableStateFlow(
+        prefs.getBoolean(KEY_DARK_GRAPHITE_SURFACE, false)
+    )
+    val darkGraphiteSurface: StateFlow<Boolean> = _darkGraphiteSurface.asStateFlow()
+
+    private val _wakeSensitivity = MutableStateFlow(
+        NovaWakeSensitivity.fromName(prefs.getString(KEY_WAKE_SENSITIVITY, NovaWakeSensitivity.BALANCED.name))
+    )
+    val wakeSensitivity: StateFlow<NovaWakeSensitivity> = _wakeSensitivity.asStateFlow()
+
+    private val _orbStyle = MutableStateFlow(
+        NovaOrbStyle.fromName(prefs.getString(KEY_ORB_STYLE, NovaOrbStyle.LIQUID_CORE.name))
+    )
+    val orbStyle: StateFlow<NovaOrbStyle> = _orbStyle.asStateFlow()
+
+    private val _orbScale = MutableStateFlow(
+        prefs.getFloat(KEY_ORB_SCALE, 1.0f).coerceIn(0.80f, 1.25f)
+    )
+    val orbScale: StateFlow<Float> = _orbScale.asStateFlow()
+
+    private val _orbGlowStrength = MutableStateFlow(
+        prefs.getFloat(KEY_ORB_GLOW, 1.0f).coerceIn(0.35f, 1.50f)
+    )
+    val orbGlowStrength: StateFlow<Float> = _orbGlowStrength.asStateFlow()
+
+    private val _motionIntensity = MutableStateFlow(
+        NovaMotionIntensity.fromName(prefs.getString(KEY_MOTION_INTENSITY, NovaMotionIntensity.BALANCED.name))
+    )
+    val motionIntensity: StateFlow<NovaMotionIntensity> = _motionIntensity.asStateFlow()
+
+    private val _motionBlurStrength = MutableStateFlow(
+        NovaBlurStrength.fromName(prefs.getString(KEY_MOTION_BLUR, NovaBlurStrength.MEDIUM.name))
+    )
+    val motionBlurStrength: StateFlow<NovaBlurStrength> = _motionBlurStrength.asStateFlow()
+
+    private val _animSpeed = MutableStateFlow(
+        NovaAnimSpeed.fromName(prefs.getString(KEY_ANIM_SPEED, NovaAnimSpeed.STANDARD.name))
+    )
+    val animSpeed: StateFlow<NovaAnimSpeed> = _animSpeed.asStateFlow()
+
+    private val _ambientMode = MutableStateFlow(
+        NovaAmbientMode.fromName(prefs.getString(KEY_AMBIENT_MODE, NovaAmbientMode.SUBTLE.name))
+    )
+    val ambientMode: StateFlow<NovaAmbientMode> = _ambientMode.asStateFlow()
+
+    private val _batteryFriendlyMode = MutableStateFlow(
+        prefs.getBoolean(KEY_BATTERY_FRIENDLY, false)
+    )
+    val batteryFriendlyMode: StateFlow<Boolean> = _batteryFriendlyMode.asStateFlow()
+
+    private val _compactVoiceLayout = MutableStateFlow(
+        prefs.getBoolean(KEY_COMPACT_VOICE_LAYOUT, false)
+    )
+    val compactVoiceLayout: StateFlow<Boolean> = _compactVoiceLayout.asStateFlow()
+
+    private val _assistantSetupDismissed = MutableStateFlow(
+        prefs.getBoolean(KEY_ASSISTANT_SETUP_DISMISSED, false)
+    )
+    val assistantSetupDismissed: StateFlow<Boolean> = _assistantSetupDismissed.asStateFlow()
 
     fun isMasterEnabled(): Boolean = _masterEnabled.value
     fun setMasterEnabled(enabled: Boolean) {
@@ -157,6 +252,173 @@ class NovaPreferences(context: Context) {
         _repeatIntervalSeconds.value = clamped
     }
 
+    fun getAssistantName(): String = _assistantName.value
+    fun setAssistantName(name: String): Boolean {
+        val normalized = normalizeWhitespace(name)
+        if (normalized.isEmpty()) return false
+        prefs.edit().putString(KEY_ASSISTANT_NAME, normalized).apply()
+        _assistantName.value = normalized
+        return true
+    }
+
+    fun getWakePhrase(): String = _wakePhrase.value
+    fun setWakePhrase(phrase: String): Boolean {
+        val normalized = normalizeWhitespace(phrase)
+        if (normalized.isEmpty()) return false
+        prefs.edit().putString(KEY_WAKE_PHRASE, normalized).apply()
+        _wakePhrase.value = normalized
+        return true
+    }
+
+    fun resetAssistantIdentity() {
+        prefs.edit()
+            .putString(KEY_ASSISTANT_NAME, DEFAULT_ASSISTANT_NAME)
+            .putString(KEY_WAKE_PHRASE, DEFAULT_WAKE_PHRASE)
+            .apply()
+        _assistantName.value = DEFAULT_ASSISTANT_NAME
+        _wakePhrase.value = DEFAULT_WAKE_PHRASE
+    }
+
+    fun getLanguage(): NovaLanguage = _language.value
+    fun setLanguage(lang: NovaLanguage) {
+        prefs.edit().putString(KEY_LANGUAGE, lang.name).apply()
+        _language.value = lang
+    }
+
+    fun getThemePreset(): NovaThemePreset = _themePreset.value
+    fun setThemePreset(preset: NovaThemePreset) {
+        prefs.edit().putString(KEY_THEME_PRESET, preset.name).apply()
+        _themePreset.value = preset
+    }
+
+    fun getCustomAccentArgb(): Long = _customAccentArgb.value
+    fun setCustomAccentArgb(argb: Long) {
+        val opaque = argb or (0xFFL shl 24)
+        prefs.edit()
+            .putString(KEY_THEME_PRESET, NovaThemePreset.CUSTOM.name)
+            .putLong(KEY_CUSTOM_ACCENT_ARGB, opaque)
+            .apply()
+        _themePreset.value = NovaThemePreset.CUSTOM
+        _customAccentArgb.value = opaque
+    }
+
+    fun isDarkGraphiteSurface(): Boolean = _darkGraphiteSurface.value
+    fun setDarkGraphiteSurface(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DARK_GRAPHITE_SURFACE, enabled).apply()
+        _darkGraphiteSurface.value = enabled
+    }
+
+    fun resetTheme() {
+        prefs.edit()
+            .putString(KEY_THEME_PRESET, NovaThemePreset.NOSMITH_RED.name)
+            .putLong(KEY_CUSTOM_ACCENT_ARGB, NovaThemePreset.NOSMITH_RED.primaryArgb)
+            .putBoolean(KEY_DARK_GRAPHITE_SURFACE, false)
+            .apply()
+        _themePreset.value = NovaThemePreset.NOSMITH_RED
+        _customAccentArgb.value = NovaThemePreset.NOSMITH_RED.primaryArgb
+        _darkGraphiteSurface.value = false
+    }
+
+    fun getWakeSensitivity(): NovaWakeSensitivity = _wakeSensitivity.value
+    fun setWakeSensitivity(sensitivity: NovaWakeSensitivity) {
+        prefs.edit().putString(KEY_WAKE_SENSITIVITY, sensitivity.name).apply()
+        _wakeSensitivity.value = sensitivity
+    }
+
+    fun setOrbStyle(style: NovaOrbStyle) {
+        prefs.edit().putString(KEY_ORB_STYLE, style.name).apply()
+        _orbStyle.value = style
+    }
+
+    fun setOrbScale(scale: Float) {
+        val clamped = scale.coerceIn(0.80f, 1.25f)
+        prefs.edit().putFloat(KEY_ORB_SCALE, clamped).apply()
+        _orbScale.value = clamped
+    }
+
+    fun setOrbGlowStrength(glow: Float) {
+        val clamped = glow.coerceIn(0.35f, 1.50f)
+        prefs.edit().putFloat(KEY_ORB_GLOW, clamped).apply()
+        _orbGlowStrength.value = clamped
+    }
+
+    fun setMotionIntensity(intensity: NovaMotionIntensity) {
+        prefs.edit().putString(KEY_MOTION_INTENSITY, intensity.name).apply()
+        _motionIntensity.value = intensity
+    }
+
+    fun setMotionBlurStrength(blur: NovaBlurStrength) {
+        prefs.edit().putString(KEY_MOTION_BLUR, blur.name).apply()
+        _motionBlurStrength.value = blur
+    }
+
+    fun setAnimSpeed(speed: NovaAnimSpeed) {
+        prefs.edit().putString(KEY_ANIM_SPEED, speed.name).apply()
+        _animSpeed.value = speed
+    }
+
+    fun setAmbientMode(mode: NovaAmbientMode) {
+        prefs.edit().putString(KEY_AMBIENT_MODE, mode.name).apply()
+        _ambientMode.value = mode
+    }
+
+    fun setBatteryFriendlyMode(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BATTERY_FRIENDLY, enabled).apply()
+        _batteryFriendlyMode.value = enabled
+    }
+
+    fun setCompactVoiceLayout(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_COMPACT_VOICE_LAYOUT, enabled).apply()
+        _compactVoiceLayout.value = enabled
+    }
+
+    fun setAssistantSetupDismissed(dismissed: Boolean) {
+        prefs.edit().putBoolean(KEY_ASSISTANT_SETUP_DISMISSED, dismissed).apply()
+        _assistantSetupDismissed.value = dismissed
+    }
+
+    fun setHapticPreset(preset: NovaHapticPreset) {
+        prefs.edit()
+            .putBoolean(KEY_HAPTICS_ENABLED, preset.enabled)
+            .putFloat(KEY_HAPTIC_INTENSITY, preset.intensity)
+            .apply()
+        _hapticsEnabled.value = preset.enabled
+        _hapticIntensity.value = preset.intensity
+    }
+
+    fun setSfxPreset(preset: NovaSfxPreset) {
+        prefs.edit()
+            .putBoolean(KEY_SFX_ENABLED, preset.enabled)
+            .putFloat(KEY_SFX_VOLUME, preset.volume)
+            .apply()
+        _sfxEnabled.value = preset.enabled
+        _sfxVolume.value = preset.volume
+    }
+
+    fun resetPersonalisation() {
+        resetTheme()
+        prefs.edit()
+            .putString(KEY_ORB_STYLE, NovaOrbStyle.LIQUID_CORE.name)
+            .putFloat(KEY_ORB_SCALE, 1.0f)
+            .putFloat(KEY_ORB_GLOW, 1.0f)
+            .putString(KEY_MOTION_INTENSITY, NovaMotionIntensity.BALANCED.name)
+            .putString(KEY_MOTION_BLUR, NovaBlurStrength.MEDIUM.name)
+            .putString(KEY_ANIM_SPEED, NovaAnimSpeed.STANDARD.name)
+            .putString(KEY_AMBIENT_MODE, NovaAmbientMode.SUBTLE.name)
+            .putBoolean(KEY_BATTERY_FRIENDLY, false)
+            .putBoolean(KEY_COMPACT_VOICE_LAYOUT, false)
+            .apply()
+        _orbStyle.value = NovaOrbStyle.LIQUID_CORE
+        _orbScale.value = 1.0f
+        _orbGlowStrength.value = 1.0f
+        _motionIntensity.value = NovaMotionIntensity.BALANCED
+        _motionBlurStrength.value = NovaBlurStrength.MEDIUM
+        _animSpeed.value = NovaAnimSpeed.STANDARD
+        _ambientMode.value = NovaAmbientMode.SUBTLE
+        _batteryFriendlyMode.value = false
+        _compactVoiceLayout.value = false
+    }
+
     fun clearAll() {
         prefs.edit().clear().apply()
         _masterEnabled.value = true
@@ -172,10 +434,37 @@ class NovaPreferences(context: Context) {
         _ttsPitch.value = NovaVoiceProfile.MALE_COMPOSED.defaultPitch
         _ttsVoiceName.value = null
         _repeatIntervalSeconds.value = DEFAULT_REPEAT_INTERVAL_SECONDS
+        _assistantName.value = DEFAULT_ASSISTANT_NAME
+        _wakePhrase.value = DEFAULT_WAKE_PHRASE
+        _language.value = NovaLanguage.AUTO
+        _themePreset.value = NovaThemePreset.NOSMITH_RED
+        _customAccentArgb.value = NovaThemePreset.NOSMITH_RED.primaryArgb
+        _darkGraphiteSurface.value = false
+        _wakeSensitivity.value = NovaWakeSensitivity.BALANCED
+        _orbStyle.value = NovaOrbStyle.LIQUID_CORE
+        _orbScale.value = 1.0f
+        _orbGlowStrength.value = 1.0f
+        _motionIntensity.value = NovaMotionIntensity.BALANCED
+        _motionBlurStrength.value = NovaBlurStrength.MEDIUM
+        _animSpeed.value = NovaAnimSpeed.STANDARD
+        _ambientMode.value = NovaAmbientMode.SUBTLE
+        _batteryFriendlyMode.value = false
+        _compactVoiceLayout.value = false
+        _assistantSetupDismissed.value = false
+    }
+
+    private fun normalizeWhitespace(input: String): String =
+        input.trim().replace(Regex("""\s+"""), " ")
+
+    private fun normalizeIdentity(raw: String?, fallback: String): String {
+        val clean = normalizeWhitespace(raw.orEmpty())
+        return clean.ifEmpty { fallback }
     }
 
     companion object {
         const val DEFAULT_REPEAT_INTERVAL_SECONDS = 1
+        const val DEFAULT_ASSISTANT_NAME = "NOVA"
+        const val DEFAULT_WAKE_PHRASE = "Hey NOVA"
         private const val KEY_MASTER_ENABLED = "master_enabled"
         private const val KEY_WAKE_WORD_ENABLED = "wake_word_enabled"
         private const val KEY_TTS_ENABLED = "tts_enabled"
@@ -189,5 +478,22 @@ class NovaPreferences(context: Context) {
         private const val KEY_TTS_PITCH = "tts_pitch"
         private const val KEY_TTS_VOICE_NAME = "tts_voice_name"
         private const val KEY_REPEAT_INTERVAL_SECONDS = "repeat_interval_seconds"
+        private const val KEY_ASSISTANT_NAME = "assistant_name"
+        private const val KEY_WAKE_PHRASE = "wake_phrase"
+        private const val KEY_LANGUAGE = "language_mode"
+        private const val KEY_THEME_PRESET = "theme_preset"
+        private const val KEY_CUSTOM_ACCENT_ARGB = "custom_accent_argb"
+        private const val KEY_DARK_GRAPHITE_SURFACE = "dark_graphite_surface"
+        private const val KEY_WAKE_SENSITIVITY = "wake_sensitivity"
+        private const val KEY_ORB_STYLE = "orb_style"
+        private const val KEY_ORB_SCALE = "orb_scale"
+        private const val KEY_ORB_GLOW = "orb_glow"
+        private const val KEY_MOTION_INTENSITY = "motion_intensity"
+        private const val KEY_MOTION_BLUR = "motion_blur"
+        private const val KEY_ANIM_SPEED = "anim_speed"
+        private const val KEY_AMBIENT_MODE = "ambient_mode"
+        private const val KEY_BATTERY_FRIENDLY = "battery_friendly"
+        private const val KEY_COMPACT_VOICE_LAYOUT = "compact_voice_layout"
+        private const val KEY_ASSISTANT_SETUP_DISMISSED = "assistant_setup_dismissed"
     }
 }

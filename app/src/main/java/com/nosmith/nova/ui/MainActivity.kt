@@ -42,15 +42,37 @@ class MainActivity : ComponentActivity() {
         requestHighRefreshRateMode()
         requestBaselinePermissions()
 
-        if (intent?.getBooleanExtra(WakeWordService.EXTRA_START_LISTENING, false) == true) {
+        if (intent?.getBooleanExtra(WakeWordService.EXTRA_START_LISTENING, false) == true ||
+            intent?.action == Intent.ACTION_ASSIST
+        ) {
             launchVoiceWithPermission()
         }
 
         setContent {
-            NovaTheme {
+            val themePreset by viewModel.themePreset.collectAsStateWithLifecycle()
+            val customAccentArgb by viewModel.customAccentArgb.collectAsStateWithLifecycle()
+            val darkGraphiteSurface by viewModel.darkGraphiteSurface.collectAsStateWithLifecycle()
+            val wakeSensitivity by viewModel.wakeSensitivity.collectAsStateWithLifecycle()
+            val orbStyle by viewModel.orbStyle.collectAsStateWithLifecycle()
+            val orbScale by viewModel.orbScale.collectAsStateWithLifecycle()
+            val orbGlowStrength by viewModel.orbGlowStrength.collectAsStateWithLifecycle()
+            val motionIntensity by viewModel.motionIntensity.collectAsStateWithLifecycle()
+            val motionBlurStrength by viewModel.motionBlurStrength.collectAsStateWithLifecycle()
+            val animSpeed by viewModel.animSpeed.collectAsStateWithLifecycle()
+            val ambientMode by viewModel.ambientMode.collectAsStateWithLifecycle()
+            val batteryFriendlyMode by viewModel.batteryFriendlyMode.collectAsStateWithLifecycle()
+            val compactVoiceLayout by viewModel.compactVoiceLayout.collectAsStateWithLifecycle()
+            val assistantSetupDismissed by viewModel.assistantSetupDismissed.collectAsStateWithLifecycle()
+
+            NovaTheme(
+                preset = themePreset,
+                customAccentArgb = customAccentArgb,
+                darkGraphiteSurface = darkGraphiteSurface
+            ) {
                 val reminders by viewModel.reminders.collectAsStateWithLifecycle()
                 val activeAlert by viewModel.activeAlert.collectAsStateWithLifecycle()
                 val speechState by viewModel.speechState.collectAsStateWithLifecycle()
+                val detectedLanguageLabel by viewModel.detectedLanguageLabel.collectAsStateWithLifecycle()
                 val isVoiceOverlayVisible by viewModel.isVoiceOverlayVisible.collectAsStateWithLifecycle()
                 val voiceClarification by viewModel.voiceClarification.collectAsStateWithLifecycle()
                 val extractedTaskHint by viewModel.extractedTaskHint.collectAsStateWithLifecycle()
@@ -70,8 +92,18 @@ class MainActivity : ComponentActivity() {
                 val ttsSpeechRate by viewModel.ttsSpeechRate.collectAsStateWithLifecycle()
                 val ttsPitch by viewModel.ttsPitch.collectAsStateWithLifecycle()
                 val ttsVoiceName by viewModel.ttsVoiceName.collectAsStateWithLifecycle()
+                val repeatIntervalSeconds by viewModel.repeatIntervalSeconds.collectAsStateWithLifecycle()
+                val assistantName by viewModel.assistantName.collectAsStateWithLifecycle()
+                val wakePhrase by viewModel.wakePhrase.collectAsStateWithLifecycle()
+                val language by viewModel.language.collectAsStateWithLifecycle()
 
-                ProvideNovaMotion(userReducedMotion = reducedMotion) {
+                ProvideNovaMotion(
+                    userReducedMotion = reducedMotion,
+                    motionIntensity = motionIntensity,
+                    blurStrength = motionBlurStrength,
+                    animSpeed = animSpeed,
+                    batteryFriendly = batteryFriendlyMode
+                ) {
                     NovaAppShell(
                         reminders = reminders,
                         activeAlert = activeAlert,
@@ -133,7 +165,52 @@ class MainActivity : ComponentActivity() {
                         onCompleteReminder = viewModel::completeReminder,
                         onTerminateReminder = viewModel::terminateReminder,
                         onDeleteReminder = viewModel::deleteReminder,
-                        onClearCompleted = viewModel::clearCompleted
+                        onClearCompleted = viewModel::clearCompleted,
+                        onSnoozeReminder = viewModel::snoozeReminder,
+                        repeatIntervalSeconds = repeatIntervalSeconds,
+                        onSelectRepeatInterval = viewModel::setRepeatIntervalSeconds,
+                        onEmergencySilence = viewModel::emergencySilence,
+                        assistantName = assistantName,
+                        wakePhrase = wakePhrase,
+                        language = language,
+                        isLanguageTtsReady = viewModel::isLanguageSupported,
+                        onUpdateAssistantName = viewModel::setAssistantName,
+                        onUpdateWakePhrase = viewModel::setWakePhrase,
+                        onResetIdentity = viewModel::resetAssistantIdentity,
+                        onSelectLanguage = viewModel::setLanguage,
+                        themePreset = themePreset,
+                        customAccentArgb = customAccentArgb,
+                        darkGraphiteSurface = darkGraphiteSurface,
+                        wakeSensitivity = wakeSensitivity,
+                        onSelectThemePreset = viewModel::setThemePreset,
+                        onSelectCustomAccent = viewModel::setCustomAccentArgb,
+                        onToggleDarkGraphiteSurface = viewModel::setDarkGraphiteSurface,
+                        onResetTheme = viewModel::resetTheme,
+                        onSelectWakeSensitivity = viewModel::setWakeSensitivity,
+                        detectedLanguageLabel = detectedLanguageLabel,
+                        orbStyle = orbStyle,
+                        orbScale = orbScale,
+                        orbGlowStrength = orbGlowStrength,
+                        motionIntensity = motionIntensity,
+                        motionBlurStrength = motionBlurStrength,
+                        animSpeed = animSpeed,
+                        ambientMode = ambientMode,
+                        batteryFriendlyMode = batteryFriendlyMode,
+                        compactVoiceLayout = compactVoiceLayout,
+                        assistantSetupDismissed = assistantSetupDismissed,
+                        onSelectOrbStyle = viewModel::setOrbStyle,
+                        onSelectOrbScale = viewModel::setOrbScale,
+                        onSelectOrbGlow = viewModel::setOrbGlowStrength,
+                        onSelectMotionIntensity = viewModel::setMotionIntensity,
+                        onSelectMotionBlur = viewModel::setMotionBlurStrength,
+                        onSelectAnimSpeed = viewModel::setAnimSpeed,
+                        onSelectAmbientMode = viewModel::setAmbientMode,
+                        onToggleBatteryFriendly = viewModel::setBatteryFriendlyMode,
+                        onToggleCompactVoiceLayout = viewModel::setCompactVoiceLayout,
+                        onDismissAssistantSetup = viewModel::dismissAssistantSetup,
+                        onSelectHapticPreset = viewModel::setHapticPreset,
+                        onSelectSfxPreset = viewModel::setSfxPreset,
+                        onResetPersonalisation = viewModel::resetPersonalisation
                     )
                 }
             }
@@ -142,7 +219,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra(WakeWordService.EXTRA_START_LISTENING, false)) {
+        if (intent.getBooleanExtra(WakeWordService.EXTRA_START_LISTENING, false) ||
+            intent.action == Intent.ACTION_ASSIST
+        ) {
             launchVoiceWithPermission()
         }
     }
@@ -192,7 +271,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openAssistantSettings() {
-        startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+        runCatching {
+            startActivity(com.nosmith.nova.assistant.NovaAssistantHelper.createAssistantSetupIntent(this))
+        }.onFailure {
+            startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+        }
     }
 
     private fun openAppInfoSettings() {

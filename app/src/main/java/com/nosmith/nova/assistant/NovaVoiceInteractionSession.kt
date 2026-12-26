@@ -8,13 +8,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -32,9 +37,13 @@ import com.nosmith.nova.domain.intelligence.NovaIntelligenceEngine
 import com.nosmith.nova.domain.intelligence.NovaIntent
 import com.nosmith.nova.domain.intelligence.VoiceConversationContext
 import com.nosmith.nova.domain.model.ParsedVoiceCommand
+import com.nosmith.nova.ui.components.NovaOrbState
+import com.nosmith.nova.ui.gl.Nova3dAssistantOrbGlView
 import com.nosmith.nova.ui.hud.AlertHud
 import com.nosmith.nova.ui.overlay.FloatingVoiceHud
 import com.nosmith.nova.ui.theme.NovaTheme
+import com.nosmith.nova.ui.theme.ProvideNovaMotion
+import com.nosmith.nova.ui.theme.novaFastDisplacement
 import com.nosmith.nova.voice.NovaSpeechEngine
 import com.nosmith.nova.voice.SpeechState
 import kotlinx.coroutines.CoroutineScope
@@ -63,6 +72,9 @@ class NovaVoiceInteractionSession(context: Context) :
     private var clarificationPrompt by mutableStateOf<String?>(null)
     private var extractedTaskHint by mutableStateOf<String?>(null)
     private var isConfirmed by mutableStateOf(false)
+    private var isDismissing by mutableStateOf(false)
+    private var isSummoning by mutableStateOf(true)
+    private var summonToken by mutableStateOf(0)
     private var lastTranscript = ""
     private var lastTranscriptAt = 0L
     private var conversationContext: VoiceConversationContext? = null
@@ -95,7 +107,9 @@ class NovaVoiceInteractionSession(context: Context) :
                         rawText = state.text,
                         now = now,
                         activeContext = conversationContext,
-                        nowMillis = nowMs
+                        nowMillis = nowMs,
+                        assistantName = app.preferences.getAssistantName(),
+                        wakePhrase = app.preferences.getWakePhrase()
                     )
                     conversationContext = turn.updatedContext
                     val interp = turn.interpretation
@@ -151,66 +165,151 @@ class NovaVoiceInteractionSession(context: Context) :
             setViewTreeLifecycleOwner(this@NovaVoiceInteractionSession)
             setViewTreeSavedStateRegistryOwner(this@NovaVoiceInteractionSession)
             setContent {
-                NovaTheme {
-                    val speechState by speechEngine.state.collectAsStateWithLifecycle()
-                    val activeAlert by app.repository.observeActiveAlert()
-                        .collectAsStateWithLifecycle(initialValue = null)
+                val themePreset by app.preferences.themePreset.collectAsStateWithLifecycle()
+                val customAccentArgb by app.preferences.customAccentArgb.collectAsStateWithLifecycle()
+                val darkGraphiteSurface by app.preferences.darkGraphiteSurface.collectAsStateWithLifecycle()
+                val reducedMotion by app.preferences.reducedMotion.collectAsStateWithLifecycle()
+                val motionIntensity by app.preferences.motionIntensity.collectAsStateWithLifecycle()
+                val blurStrength by app.preferences.motionBlurStrength.collectAsStateWithLifecycle()
+                val animSpeed by app.preferences.animSpeed.collectAsStateWithLifecycle()
+                val batteryFriendly by app.preferences.batteryFriendlyMode.collectAsStateWithLifecycle()
+                val orbStyle by app.preferences.orbStyle.collectAsStateWithLifecycle()
+                val orbScale by app.preferences.orbScale.collectAsStateWithLifecycle()
+                val orbGlow by app.preferences.orbGlowStrength.collectAsStateWithLifecycle()
+                val assistantName by app.preferences.assistantName.collectAsStateWithLifecycle()
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color.Transparent)
-                            .padding(16.dp)
+                NovaTheme(
+                    preset = themePreset,
+                    customAccentArgb = customAccentArgb,
+                    darkGraphiteSurface = darkGraphiteSurface
+                ) {
+                    ProvideNovaMotion(
+                        userReducedMotion = reducedMotion,
+                        motionIntensity = motionIntensity,
+                        blurStrength = blurStrength,
+                        animSpeed = animSpeed,
+                        batteryFriendly = batteryFriendly
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if (activeAlert != null) {
-                                AlertHud(
-                                    reminder = activeAlert!!,
-                                    onComplete = {
+                        val speechState by speechEngine.state.collectAsStateWithLifecycle()
+                        val activeAlert by app.repository.observeActiveAlert()
+                            .collectAsStateWithLifecycle(initialValue = null)
+
+                        LaunchedEffect(summonToken) {
+                            isSummoning = true
+                            delay(2000L)
+                            isSummoning = false
+                        }
+
+                        val orbState = when {
+                            isDismissing -> NovaOrbState.DISMISS
+                            isConfirmed -> NovaOrbState.SUCCESS
+                            isSummoning -> NovaOrbState.SUMMONING
+                            speechState is SpeechState.Listening -> NovaOrbState.LISTENING
+                            speechState is SpeechState.Result -> NovaOrbState.PROCESSING
+                            speechState is SpeechState.Error -> NovaOrbState.ERROR
+                            else -> NovaOrbState.SUMMONING
+                        }
+                        val rmsLevel = (speechState as? SpeechState.Listening)?.rmsLevel ?: 0f
+                        val accentArgb = com.nosmith.nova.ui.theme.NovaColors.SignalRed.toArgb().toLong() and 0xFFFFFFFFL
+                        val deepArgb = com.nosmith.nova.ui.theme.NovaColors.DeepRed.toArgb().toLong() and 0xFFFFFFFFL
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Transparent)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 20.dp),
+                            contentAlignment = androidx.compose.ui.Alignment.BottomCenter
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .novaFastDisplacement(triggerKey = summonToken, displacementY = 42f),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                            ) {
+                                if (activeAlert != null) {
+                                    AlertHud(
+                                        reminder = activeAlert!!,
+                                        onComplete = {
+                                            sessionScope.launch {
+                                                app.repository.completeReminder(activeAlert!!.id)
+                                            }
+                                        }
+                                    )
+                                }
+                                FloatingVoiceHud(
+                                    visible = true,
+                                    speechState = speechState,
+                                    pendingCommand = pendingCommand,
+                                    clarificationPrompt = clarificationPrompt,
+                                    extractedTaskHint = extractedTaskHint,
+                                    isConfirmed = isConfirmed,
+                                    onConfirmCommand = {
+                                        val cmd = pendingCommand ?: return@FloatingVoiceHud
                                         sessionScope.launch {
-                                            app.repository.completeReminder(activeAlert!!.id)
+                                            app.repository.createReminder(
+                                                title = cmd.taskTitle,
+                                                scheduledAtMillis = cmd.scheduledDateTime.toInstant().toEpochMilli(),
+                                                timezoneId = cmd.scheduledDateTime.zone.id
+                                            )
+                                            isConfirmed = true
+                                            app.haptics.pulseSuccess()
+                                            app.soundEngine.play(NovaSoundEffect.SUCCESS)
+                                            delay(900L)
+                                            finish()
+                                        }
+                                    },
+                                    onRetry = {
+                                        clarificationPrompt = null
+                                        extractedTaskHint = null
+                                        pendingCommand = null
+                                        isConfirmed = false
+                                        app.soundEngine.play(NovaSoundEffect.MIC_ON)
+                                        speechEngine.startListening(
+                                            languageTag = app.preferences.getLanguage().tag,
+                                            biasingStrings = listOf(
+                                                app.preferences.getWakePhrase(),
+                                                app.preferences.getAssistantName()
+                                            )
+                                        )
+                                    },
+                                    onDismiss = {
+                                        sessionScope.launch {
+                                            isDismissing = true
+                                            app.soundEngine.play(NovaSoundEffect.MIC_OFF)
+                                            app.haptics.pulseMicOff()
+                                            delay(210L)
+                                            finish()
+                                        }
+                                    }
+                                )
+                                Nova3dAssistantOrbGlView(
+                                    summonToken = summonToken,
+                                    orbState = orbState,
+                                    rmsLevel = rmsLevel,
+                                    assistantName = assistantName,
+                                    accentArgb = accentArgb,
+                                    deepArgb = deepArgb,
+                                    reducedMotion = reducedMotion,
+                                    modifier = Modifier.size(184.dp * orbScale.coerceIn(0.80f, 1.25f)),
+                                    onClick = {
+                                        if (speechState is SpeechState.Listening) {
+                                            speechEngine.stopListening()
+                                        } else {
+                                            speechEngine.startListening(
+                                                languageTag = app.preferences.getLanguage().tag,
+                                                biasingStrings = listOf(
+                                                    app.preferences.getWakePhrase(),
+                                                    app.preferences.getAssistantName()
+                                                )
+                                            )
                                         }
                                     }
                                 )
                             }
-                            FloatingVoiceHud(
-                                visible = true,
-                                speechState = speechState,
-                                pendingCommand = pendingCommand,
-                                clarificationPrompt = clarificationPrompt,
-                                extractedTaskHint = extractedTaskHint,
-                                isConfirmed = isConfirmed,
-                                onConfirmCommand = {
-                                    val cmd = pendingCommand ?: return@FloatingVoiceHud
-                                    sessionScope.launch {
-                                        app.repository.createReminder(
-                                            title = cmd.taskTitle,
-                                            scheduledAtMillis = cmd.scheduledDateTime.toInstant().toEpochMilli(),
-                                            timezoneId = cmd.scheduledDateTime.zone.id
-                                        )
-                                        isConfirmed = true
-                                        app.haptics.pulseSuccess()
-                                        app.soundEngine.play(NovaSoundEffect.SUCCESS)
-                                        delay(900L)
-                                        finish()
-                                    }
-                                },
-                                onRetry = {
-                                    clarificationPrompt = null
-                                    extractedTaskHint = null
-                                    pendingCommand = null
-                                    isConfirmed = false
-                                    app.soundEngine.play(NovaSoundEffect.MIC_ON)
-                                    speechEngine.startListening()
-                                },
-                                onDismiss = {
-                                    app.soundEngine.play(NovaSoundEffect.MIC_OFF)
-                                    app.haptics.pulseMicOff()
-                                    finish()
-                                }
-                            )
                         }
-                    }
+                }
                 }
             }
         }
@@ -228,7 +327,15 @@ class NovaVoiceInteractionSession(context: Context) :
         clarificationPrompt = null
         extractedTaskHint = null
         isConfirmed = false
-        speechEngine.startListening()
+        isDismissing = false
+        summonToken++
+        speechEngine.startListening(
+            languageTag = app.preferences.getLanguage().tag,
+            biasingStrings = listOf(
+                app.preferences.getWakePhrase(),
+                app.preferences.getAssistantName()
+            )
+        )
     }
 
     override fun onHide() {

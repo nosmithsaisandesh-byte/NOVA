@@ -7,7 +7,9 @@ import com.nosmith.nova.NovaApplication
 import com.nosmith.nova.audio.NovaSoundEffect
 import com.nosmith.nova.domain.intelligence.NovaIntelligenceEngine
 import com.nosmith.nova.domain.intelligence.NovaIntent
+import com.nosmith.nova.domain.intelligence.NovaOnnxNluEngine
 import com.nosmith.nova.domain.intelligence.VoiceConversationContext
+import com.nosmith.nova.domain.model.NovaLanguage
 import com.nosmith.nova.domain.model.ParsedVoiceCommand
 import com.nosmith.nova.domain.model.Reminder
 import com.nosmith.nova.notification.NovaVoiceProfile
@@ -54,6 +56,23 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     val ttsPitch: StateFlow<Float> = preferences.ttsPitch
     val ttsVoiceName: StateFlow<String?> = preferences.ttsVoiceName
     val repeatIntervalSeconds: StateFlow<Int> = preferences.repeatIntervalSeconds
+    val assistantName: StateFlow<String> = preferences.assistantName
+    val wakePhrase: StateFlow<String> = preferences.wakePhrase
+    val language: StateFlow<NovaLanguage> = preferences.language
+    val themePreset: StateFlow<com.nosmith.nova.domain.model.NovaThemePreset> = preferences.themePreset
+    val customAccentArgb: StateFlow<Long> = preferences.customAccentArgb
+    val darkGraphiteSurface: StateFlow<Boolean> = preferences.darkGraphiteSurface
+    val wakeSensitivity: StateFlow<com.nosmith.nova.domain.model.NovaWakeSensitivity> = preferences.wakeSensitivity
+    val orbStyle: StateFlow<com.nosmith.nova.domain.model.NovaOrbStyle> = preferences.orbStyle
+    val orbScale: StateFlow<Float> = preferences.orbScale
+    val orbGlowStrength: StateFlow<Float> = preferences.orbGlowStrength
+    val motionIntensity: StateFlow<com.nosmith.nova.domain.model.NovaMotionIntensity> = preferences.motionIntensity
+    val motionBlurStrength: StateFlow<com.nosmith.nova.domain.model.NovaBlurStrength> = preferences.motionBlurStrength
+    val animSpeed: StateFlow<com.nosmith.nova.domain.model.NovaAnimSpeed> = preferences.animSpeed
+    val ambientMode: StateFlow<com.nosmith.nova.domain.model.NovaAmbientMode> = preferences.ambientMode
+    val batteryFriendlyMode: StateFlow<Boolean> = preferences.batteryFriendlyMode
+    val compactVoiceLayout: StateFlow<Boolean> = preferences.compactVoiceLayout
+    val assistantSetupDismissed: StateFlow<Boolean> = preferences.assistantSetupDismissed
     val speechState: StateFlow<SpeechState> = speechEngine.state
 
     private val _isVoiceOverlayVisible = MutableStateFlow(false)
@@ -71,6 +90,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     private val _isVoiceConfirmed = MutableStateFlow(false)
     val isVoiceConfirmed: StateFlow<Boolean> = _isVoiceConfirmed.asStateFlow()
 
+    private val _detectedLanguageLabel = MutableStateFlow<String?>(null)
+    val detectedLanguageLabel: StateFlow<String?> = _detectedLanguageLabel.asStateFlow()
+
     private val _toasts = MutableStateFlow<List<NovaToastMessage>>(emptyList())
     val toasts: StateFlow<List<NovaToastMessage>> = _toasts.asStateFlow()
 
@@ -83,8 +105,17 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             speechEngine.state.collect { state ->
-                if (state is SpeechState.Result) {
-                    handleVoiceTranscript(state.text)
+                when (state) {
+                    is SpeechState.Listening -> {
+                        if (!state.detectedLanguageLabel.isNullOrBlank()) {
+                            _detectedLanguageLabel.value = state.detectedLanguageLabel
+                        }
+                    }
+                    is SpeechState.Result -> {
+                        _detectedLanguageLabel.value = state.detectedLanguage?.displayLabel
+                        handleVoiceTranscript(state.text)
+                    }
+                    else -> Unit
                 }
             }
         }
@@ -107,10 +138,14 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         _extractedTaskHint.value = null
         _pendingVoiceCommand.value = null
         _isVoiceConfirmed.value = false
+        _detectedLanguageLabel.value = null
         isConfirmingVoice = false
         _isVoiceOverlayVisible.value = true
         speechEngine.reset()
-        speechEngine.startListening()
+        speechEngine.startListening(
+            languageTag = preferences.getLanguage().tag,
+            biasingStrings = listOf(preferences.getWakePhrase(), preferences.getAssistantName())
+        )
     }
 
     fun stopVoiceCapture() {
@@ -203,7 +238,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
             rawText = transcript,
             now = now,
             activeContext = conversationContext,
-            nowMillis = nowMs
+            nowMillis = nowMs,
+            assistantName = preferences.getAssistantName(),
+            wakePhrase = preferences.getWakePhrase()
         )
         conversationContext = turn.updatedContext
         // If ONNX extracted a clean task where deterministic fallback missed it, enrich safely
@@ -224,7 +261,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                 _voiceClarification.value = null
                 _extractedTaskHint.value = null
                 _pendingVoiceCommand.value = null
-                speechEngine.startListening()
+                speechEngine.startListening(preferences.getLanguage().tag)
             }
 
             NovaIntent.CANCEL_PENDING -> {
@@ -532,6 +569,161 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         haptics.pulseTick()
         preferences.setRepeatIntervalSeconds(seconds)
         pushToast("REPEAT GAP SET TO ${seconds}S")
+    }
+
+    fun snoozeReminder(id: Long, minutes: Int) {
+        viewModelScope.launch {
+            val snoozed = repository.snoozeReminder(id, minutes)
+            if (snoozed != null) {
+                haptics.pulseSuccess()
+                soundEngine.play(NovaSoundEffect.SNOOZE)
+                pushToast("SNOOZED +${minutes}M: ${snoozed.title}")
+            }
+        }
+    }
+
+    fun setAssistantName(name: String) {
+        if (preferences.setAssistantName(name)) {
+            haptics.pulseTick()
+            pushToast("IDENTITY UPDATED: ${preferences.getAssistantName().uppercase()}")
+        } else {
+            haptics.pulseError()
+            pushToast("ASSISTANT NAME CANNOT BE BLANK", isError = true)
+        }
+    }
+
+    fun setWakePhrase(phrase: String) {
+        if (preferences.setWakePhrase(phrase)) {
+            haptics.pulseTick()
+            if (preferences.isWakeWordEnabled()) {
+                WakeWordService.stop(app)
+                WakeWordService.start(app)
+            }
+            pushToast("WAKE CALL UPDATED: ${preferences.getWakePhrase()}")
+        } else {
+            haptics.pulseError()
+            pushToast("WAKE PHRASE CANNOT BE BLANK", isError = true)
+        }
+    }
+
+    fun resetAssistantIdentity() {
+        preferences.resetAssistantIdentity()
+        haptics.pulseButtonPress()
+        pushToast("RESET TO NOVA / HEY NOVA")
+    }
+
+    fun setLanguage(lang: NovaLanguage) {
+        haptics.pulseTick()
+        preferences.setLanguage(lang)
+        val ttsReady = app.announcer.isLanguageSupported(lang)
+        if (!ttsReady && lang.tag != null) {
+            pushToast("${lang.displayName} TTS PACK MISSING — CHECK SPEECH SETTINGS", isError = true)
+        } else {
+            pushToast("LANGUAGE: ${lang.displayName.uppercase()}")
+        }
+    }
+
+    fun isLanguageSupported(lang: NovaLanguage): Boolean = app.announcer.isLanguageSupported(lang)
+
+    fun setThemePreset(preset: com.nosmith.nova.domain.model.NovaThemePreset) {
+        haptics.pulseTick()
+        preferences.setThemePreset(preset)
+        pushToast("THEME: ${preset.displayName.uppercase()}")
+    }
+
+    fun setCustomAccentArgb(argb: Long) {
+        haptics.pulseTick()
+        preferences.setCustomAccentArgb(argb)
+        pushToast("CUSTOM ACCENT APPLIED")
+    }
+
+    fun setDarkGraphiteSurface(enabled: Boolean) {
+        haptics.pulseTick()
+        preferences.setDarkGraphiteSurface(enabled)
+        pushToast(if (enabled) "SURFACE: DARK GRAPHITE" else "SURFACE: TRUE BLACK")
+    }
+
+    fun resetTheme() {
+        haptics.pulseButtonPress()
+        preferences.resetTheme()
+        pushToast("THEME RESET TO NOSMITH RED")
+    }
+
+    fun setWakeSensitivity(sensitivity: com.nosmith.nova.domain.model.NovaWakeSensitivity) {
+        haptics.pulseTick()
+        preferences.setWakeSensitivity(sensitivity)
+        pushToast("WAKE SENSITIVITY: ${sensitivity.displayName.uppercase()}")
+    }
+
+    fun setOrbStyle(style: com.nosmith.nova.domain.model.NovaOrbStyle) {
+        haptics.pulseTick()
+        preferences.setOrbStyle(style)
+        pushToast("ORB STYLE: ${style.displayName.uppercase()}")
+    }
+
+    fun setOrbScale(scale: Float) {
+        preferences.setOrbScale(scale)
+    }
+
+    fun setOrbGlowStrength(glow: Float) {
+        preferences.setOrbGlowStrength(glow)
+    }
+
+    fun setMotionIntensity(intensity: com.nosmith.nova.domain.model.NovaMotionIntensity) {
+        haptics.pulseTick()
+        preferences.setMotionIntensity(intensity)
+        pushToast("MOTION: ${intensity.displayName.uppercase()}")
+    }
+
+    fun setMotionBlurStrength(blur: com.nosmith.nova.domain.model.NovaBlurStrength) {
+        haptics.pulseTick()
+        preferences.setMotionBlurStrength(blur)
+        pushToast("MOTION BLUR: ${blur.displayName.uppercase()}")
+    }
+
+    fun setAnimSpeed(speed: com.nosmith.nova.domain.model.NovaAnimSpeed) {
+        haptics.pulseTick()
+        preferences.setAnimSpeed(speed)
+        pushToast("ANIM SPEED: ${speed.displayName.uppercase()}")
+    }
+
+    fun setAmbientMode(mode: com.nosmith.nova.domain.model.NovaAmbientMode) {
+        haptics.pulseTick()
+        preferences.setAmbientMode(mode)
+        pushToast("AMBIENT: ${mode.displayName.uppercase()}")
+    }
+
+    fun setBatteryFriendlyMode(enabled: Boolean) {
+        haptics.pulseTick()
+        preferences.setBatteryFriendlyMode(enabled)
+        pushToast(if (enabled) "BATTERY-FRIENDLY MODE ON" else "BATTERY-FRIENDLY MODE OFF")
+    }
+
+    fun setCompactVoiceLayout(enabled: Boolean) {
+        haptics.pulseTick()
+        preferences.setCompactVoiceLayout(enabled)
+    }
+
+    fun dismissAssistantSetup() {
+        preferences.setAssistantSetupDismissed(true)
+    }
+
+    fun setHapticPreset(preset: com.nosmith.nova.domain.model.NovaHapticPreset) {
+        preferences.setHapticPreset(preset)
+        if (preset.enabled) haptics.pulseTick()
+        pushToast("HAPTICS: ${preset.displayName.uppercase()}")
+    }
+
+    fun setSfxPreset(preset: com.nosmith.nova.domain.model.NovaSfxPreset) {
+        preferences.setSfxPreset(preset)
+        if (preset.enabled) soundEngine.play(NovaSoundEffect.COMMAND_RECOGNIZED)
+        pushToast("SFX: ${preset.displayName.uppercase()}")
+    }
+
+    fun resetPersonalisation() {
+        haptics.pulseButtonPress()
+        preferences.resetPersonalisation()
+        pushToast("PERSONALISATION RESET TO NOVA DEFAULTS")
     }
 
     fun emergencySilence() {

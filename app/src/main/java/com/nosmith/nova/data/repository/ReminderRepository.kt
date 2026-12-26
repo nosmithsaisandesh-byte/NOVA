@@ -143,6 +143,43 @@ class ReminderRepository(
         }
     }
 
+    /**
+     * Snoozes an active/pending reminder by 5, 10, 15, 20, 25, or 30 minutes
+     * without duplicating the reminder row or losing its original title.
+     */
+    suspend fun snoozeReminder(
+        id: Long,
+        minutes: Int = 10,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Reminder? {
+        require(minutes in listOf(5, 10, 15, 20, 25, 30)) { "Snooze must be 5–30 minutes in 5m steps." }
+        val existing = dao.getById(id) ?: return null
+        if (existing.isCompleted) return null
+
+        scheduler.cancelAllForReminder(id)
+        notifications.cancelReminderNotification(id)
+        announcer.stop()
+        soundEngine.stop()
+        haptics.cancel()
+        NovaAlertService.stop(appContext)
+
+        val snoozeTargetMillis = nowMillis + minutes * 60_000L
+        val nextGen = existing.scheduleGeneration + 1L
+        val plan = ReminderScheduleCalculator.computeInitialPlan(snoozeTargetMillis, nowMillis)
+        val updated = existing.copy(
+            isEnabled = true,
+            repeatState = RepeatState.SNOOZED.name,
+            nextAlertAtMillis = snoozeTargetMillis,
+            scheduleGeneration = nextGen
+        )
+        dao.update(updated)
+
+        if (preferences.isMasterEnabled()) {
+            scheduler.schedule(id, nextGen, plan)
+        }
+        return updated.toDomain()
+    }
+
     suspend fun completeReminder(
         id: Long,
         nowMillis: Long = System.currentTimeMillis()

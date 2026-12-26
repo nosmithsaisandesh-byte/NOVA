@@ -51,6 +51,7 @@ import com.nosmith.nova.ui.components.NovaContextMenu
 import com.nosmith.nova.ui.components.NovaCyberSwitch
 import com.nosmith.nova.ui.components.NovaDotMatrixReveal
 import com.nosmith.nova.ui.components.NovaHudFrame
+import com.nosmith.nova.ui.components.NovaOrbState
 import com.nosmith.nova.ui.components.NovaSectionHeader
 import com.nosmith.nova.ui.components.NovaSheetAction
 import com.nosmith.nova.ui.components.NovaSkeletonCard
@@ -58,10 +59,12 @@ import com.nosmith.nova.ui.components.NovaStatusTag
 import com.nosmith.nova.ui.components.NovaSwipeReminderRow
 import com.nosmith.nova.ui.components.NovaTextDecoder
 import com.nosmith.nova.ui.components.NovaTooltip
+import com.nosmith.nova.ui.components.NovaVoiceOrb
 import com.nosmith.nova.ui.components.novaDragAndLift
 import com.nosmith.nova.ui.components.novaLightSweep
 import com.nosmith.nova.ui.hud.NovaAdaptiveHud
 import com.nosmith.nova.ui.theme.NovaColors
+import com.nosmith.nova.ui.theme.novaFastDisplacement
 import com.nosmith.nova.voice.SpeechState
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -90,6 +93,18 @@ fun NovaDashboardScreen(
     onCompleteReminder: (Long) -> Unit,
     onTerminateReminder: (Long) -> Unit,
     onDeleteReminder: (Long) -> Unit,
+    onSnoozeReminder: (Long, Int) -> Unit = { _, _ -> },
+    assistantName: String = "NOVA",
+    wakePhrase: String = "Hey NOVA",
+    detectedLanguageLabel: String? = null,
+    orbStyle: com.nosmith.nova.domain.model.NovaOrbStyle = com.nosmith.nova.domain.model.NovaOrbStyle.LIQUID_CORE,
+    orbScale: Float = 1.0f,
+    orbGlowStrength: Float = 1.0f,
+    compactVoiceLayout: Boolean = false,
+    isVoiceConfirmed: Boolean = false,
+    assistantSetupDismissed: Boolean = false,
+    onOpenAssistantSettings: () -> Unit = {},
+    onDismissAssistantSetup: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -116,23 +131,85 @@ fun NovaDashboardScreen(
     }
 
     Box(modifier = modifier.fillMaxSize().background(NovaColors.TrueBlack)) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item(key = "adaptive_hud", contentType = "hud") {
-                NovaDotMatrixReveal(revealKey = "hud_${activeAlert?.id ?: 0L}") {
-                    NovaAdaptiveHud(
-                        speechState = speechState,
-                        activeAlert = activeAlert,
-                        masterEnabled = masterEnabled,
-                        onStartListening = onStartVoice,
-                        onStopListening = onStopVoice,
-                        onDismissError = onDismissVoiceError,
-                        onCompleteAlert = onCompleteReminder,
-                        onTerminateAlert = onTerminateReminder
-                    )
+        Column(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (activeAlert != null) {
+                    item(key = "adaptive_hud", contentType = "hud") {
+                        NovaDotMatrixReveal(revealKey = "hud_${activeAlert.id}") {
+                            NovaAdaptiveHud(
+                                speechState = speechState,
+                                activeAlert = activeAlert,
+                                masterEnabled = masterEnabled,
+                                onStartListening = onStartVoice,
+                                onStopListening = onStopVoice,
+                                onDismissError = onDismissVoiceError,
+                                onCompleteAlert = onCompleteReminder,
+                                onTerminateAlert = onTerminateReminder,
+                                onSnoozeAlert = onSnoozeReminder,
+                                assistantName = assistantName,
+                                wakePhrase = wakePhrase
+                            )
+                        }
+                    }
+                }
+
+            if (!assistantSetupDismissed && !com.nosmith.nova.assistant.NovaAssistantHelper.isNovaDefaultAssistant(context)) {
+                item(key = "assistant_setup_banner", contentType = "banner") {
+                    NovaHudFrame(
+                        borderColor = NovaColors.BorderDim,
+                        containerColor = NovaColors.Graphite,
+                        showScanlines = false
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "POWER-BUTTON & ASSISTANT INVOCATION",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = NovaColors.SignalRed
+                            )
+                            Text(
+                                text = com.nosmith.nova.assistant.NovaAssistantHelper.getOemLimitationNote(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NovaColors.Muted
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .border(1.dp, NovaColors.SignalRed)
+                                        .background(NovaColors.DeepRed.copy(alpha = 0.45f))
+                                        .clickable { onOpenAssistantSettings() }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("SET AS ASSISTANT", style = MaterialTheme.typography.labelSmall, color = NovaColors.White)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .border(1.dp, NovaColors.BorderDim)
+                                        .background(NovaColors.TrueBlack)
+                                        .clickable { onDismissAssistantSetup() }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("DISMISS", style = MaterialTheme.typography.labelSmall, color = NovaColors.Muted)
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -309,6 +386,85 @@ fun NovaDashboardScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                         }
+                    }
+                }
+            }
+        }
+
+            if (activeAlert == null) {
+                val orbState = when {
+                    !masterEnabled -> NovaOrbState.ERROR
+                    isVoiceConfirmed -> NovaOrbState.SUCCESS
+                    speechState is SpeechState.Listening -> NovaOrbState.LISTENING
+                    speechState is SpeechState.Result -> NovaOrbState.PROCESSING
+                    speechState is SpeechState.Error -> NovaOrbState.ERROR
+                    else -> NovaOrbState.STANDBY
+                }
+                val normalizedRms = (speechState as? SpeechState.Listening)?.rmsLevel ?: 0f
+                val upperName = assistantName.uppercase()
+                val stateTitle = when (orbState) {
+                    NovaOrbState.LISTENING -> "$upperName // LISTENING"
+                    NovaOrbState.PROCESSING -> "$upperName // PROCESSING"
+                    NovaOrbState.SPEAKING -> "$upperName // SPEAKING"
+                    NovaOrbState.SUCCESS -> "$upperName // CONFIRMED"
+                    NovaOrbState.SUMMONING -> "$upperName // SUMMONING"
+                    NovaOrbState.DISMISS -> "$upperName // DISMISSING"
+                    NovaOrbState.ERROR -> if (!masterEnabled) "$upperName // SYSTEM OFF" else "$upperName // ERROR — TAP TO RETRY"
+                    NovaOrbState.STANDBY -> "$upperName // STANDBY"
+                }
+                val subText = when (speechState) {
+                    is SpeechState.Listening -> speechState.partialText.ifBlank { "SPEAK COMMAND..." }
+                    is SpeechState.Result -> speechState.text
+                    is SpeechState.Error -> speechState.message
+                    else -> if (masterEnabled) "TAP OR HOLD ORB • SAY \"$wakePhrase\"" else "MASTER ENGINE DISARMED"
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .novaFastDisplacement(triggerKey = orbState, displacementY = 20f)
+                        .padding(horizontal = 16.dp, vertical = if (compactVoiceLayout) 6.dp else 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    NovaVoiceOrb(
+                        orbState = orbState,
+                        rmsLevel = normalizedRms,
+                        assistantName = assistantName,
+                        size = if (compactVoiceLayout) 114.dp else 156.dp,
+                        orbStyle = orbStyle,
+                        orbScale = orbScale,
+                        glowStrength = orbGlowStrength,
+                        onClick = {
+                            haptics.pulseButtonPress()
+                            if (speechState is SpeechState.Listening) {
+                                onStopVoice()
+                            } else if (masterEnabled) {
+                                onStartVoice()
+                            }
+                        },
+                        onLongClick = {
+                            if (masterEnabled) {
+                                haptics.pulseVoiceActivate()
+                                onStartVoice()
+                            }
+                        }
+                    )
+                    Text(
+                        text = stateTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = NovaColors.White
+                    )
+                    Text(
+                        text = subText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (orbState == NovaOrbState.LISTENING) NovaColors.SignalRed else NovaColors.Muted
+                    )
+                    if (!detectedLanguageLabel.isNullOrBlank()) {
+                        NovaStatusTag(
+                            label = "DETECTED: $detectedLanguageLabel",
+                            active = true
+                        )
                     }
                 }
             }

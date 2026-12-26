@@ -6,7 +6,14 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -16,16 +23,73 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nosmith.nova.R
+import com.nosmith.nova.domain.model.NovaThemePreset
+import com.nosmith.nova.domain.model.computeDeepAccentArgb
+
+@Immutable
+data class NovaPalette(
+    val trueBlack: Color = Color(0xFF000000),
+    val voidBlack: Color = Color(0xFF050505),
+    val accent: Color = Color(0xFFFF263D),
+    val deepAccent: Color = Color(0xFF850D20),
+    val graphite: Color = Color(0xFF171717),
+    val white: Color = Color(0xFFF2F2F2),
+    val muted: Color = Color(0xFF777777),
+    val borderDim: Color = Color(0xFF292929)
+)
+
+val LocalNovaPalette = staticCompositionLocalOf { NovaPalette() }
 
 object NovaColors {
-    val TrueBlack = Color(0xFF000000)
-    val VoidBlack = Color(0xFF050505)
-    val SignalRed = Color(0xFFFF263D)
-    val DeepRed = Color(0xFF850D20)
-    val Graphite = Color(0xFF171717)
-    val White = Color(0xFFF2F2F2)
-    val Muted = Color(0xFF777777)
-    val BorderDim = Color(0xFF292929)
+    private var activePalette by mutableStateOf(NovaPalette())
+
+    val TrueBlack: Color get() = activePalette.trueBlack
+    val VoidBlack: Color get() = activePalette.voidBlack
+    val SignalRed: Color get() = activePalette.accent
+    val DeepRed: Color get() = activePalette.deepAccent
+    val Graphite: Color get() = activePalette.graphite
+    val White: Color get() = activePalette.white
+    val Muted: Color get() = activePalette.muted
+    val BorderDim: Color get() = activePalette.borderDim
+
+    fun resolvePalette(
+        preset: NovaThemePreset,
+        customAccentArgb: Long,
+        darkGraphiteSurface: Boolean
+    ): NovaPalette {
+        val accentLong = if (preset == NovaThemePreset.CUSTOM) customAccentArgb else preset.primaryArgb
+        val deepLong = if (preset == NovaThemePreset.CUSTOM) {
+            computeDeepAccentArgb(customAccentArgb)
+        } else {
+            preset.deepArgb
+        }
+        val bgTrueBlack = if (darkGraphiteSurface) Color(0xFF0E0E11) else Color(0xFF000000)
+        val bgVoidBlack = if (darkGraphiteSurface) Color(0xFF131317) else Color(0xFF050505)
+        val surfaceGraphite = if (darkGraphiteSurface) Color(0xFF1F1F25) else Color(0xFF171717)
+        val borderDim = if (darkGraphiteSurface) Color(0xFF34343D) else Color(0xFF292929)
+        return NovaPalette(
+            trueBlack = bgTrueBlack,
+            voidBlack = bgVoidBlack,
+            accent = Color(accentLong),
+            deepAccent = Color(deepLong),
+            graphite = surfaceGraphite,
+            white = Color(0xFFF2F2F2),
+            muted = Color(0xFF888888),
+            borderDim = borderDim
+        )
+    }
+
+    fun applyTheme(
+        preset: NovaThemePreset,
+        customAccentArgb: Long,
+        darkGraphiteSurface: Boolean
+    ): NovaPalette {
+        val resolved = resolvePalette(preset, customAccentArgb, darkGraphiteSurface)
+        if (activePalette != resolved) {
+            activePalette = resolved
+        }
+        return resolved
+    }
 }
 
 @OptIn(ExperimentalTextApi::class)
@@ -159,11 +223,37 @@ private val NovaShapes = Shapes(
 )
 
 @Composable
-fun NovaTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = NovaDarkScheme,
-        typography = NovaTypography,
-        shapes = NovaShapes,
-        content = content
+fun NovaTheme(
+    preset: NovaThemePreset = NovaThemePreset.NOSMITH_RED,
+    customAccentArgb: Long = NovaThemePreset.NOSMITH_RED.primaryArgb,
+    darkGraphiteSurface: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val palette = NovaColors.applyTheme(preset, customAccentArgb, darkGraphiteSurface)
+    val onAccent = if (palette.accent.luminance() > 0.5f) palette.trueBlack else palette.white
+    val scheme = darkColorScheme(
+        primary = palette.accent,
+        onPrimary = onAccent,
+        primaryContainer = palette.deepAccent,
+        onPrimaryContainer = palette.white,
+        secondary = palette.deepAccent,
+        onSecondary = palette.white,
+        background = palette.trueBlack,
+        onBackground = palette.white,
+        surface = palette.graphite,
+        onSurface = palette.white,
+        surfaceVariant = palette.graphite,
+        onSurfaceVariant = palette.muted,
+        outline = palette.accent,
+        error = palette.accent,
+        onError = onAccent
     )
+    CompositionLocalProvider(LocalNovaPalette provides palette) {
+        MaterialTheme(
+            colorScheme = scheme,
+            typography = NovaTypography,
+            shapes = NovaShapes,
+            content = content
+        )
+    }
 }
