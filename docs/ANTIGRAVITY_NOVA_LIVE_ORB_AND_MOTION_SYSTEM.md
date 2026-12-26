@@ -132,3 +132,61 @@ Requirements:
 - Themes and custom options are functional, previewable, persisted, and accessible.
 - Tests/build are run and results documented.
 - PR remains unmerged until build and device verification are confirmed.
+
+
+## 7. Revised orb composition and 3D startup reveal (new required direction)
+
+The previous orb composition/orientation is not acceptable. Correct its placement and camera/perspective; do not simply rotate the existing flat circle.
+
+### Placement and orientation
+- Move the orb DOWN from the current centre placement into the lower-middle portion of the immersive voice screen.
+- Treat the orb as the visual anchor below the transcript/status area, with sufficient bottom safe-area clearance for gesture navigation and controls.
+- Keep it horizontally centred, but make the sphere read as a true 3D volume rather than a tilted flat disc or ellipse.
+- Establish a deliberate 3D camera angle and consistent lighting. The sphere's highlight, rim, internal layers and shadow must agree with the same light direction.
+- Do not let the orb overlap transcript text, time/reminder controls, or bottom navigation.
+- Adapt placement to screen size/orientation using responsive constraints, not hardcoded pixel coordinates.
+
+### 3D startup sequence: rotating rings, then reveal
+Create a short cinematic summon animation with the following beats:
+1. **Ignition:** a tiny crimson point appears at the orb's eventual centre, with a restrained flash.
+2. **Ring assembly:** several thin luminous elliptical rings materialise around the point at different 3D tilt angles and depths.
+3. **3D rotation:** rings rotate around distinct axes with clear perspective, parallax and depth ordering. Use smooth acceleration, a brief fast phase, then controlled deceleration. The rings should visibly pass in front of and behind the centre point to sell the 3D volume.
+4. **Convergence:** rings contract/orbit inward and energy gathers at the centre. Use short directional ghost trails/fake motion blur during the fastest rotation only.
+5. **Sphere reveal:** the rings converge into and reveal the fully shaded NOVA sphere. The sphere resolves from a compact core into its final dimensional liquid/glass form.
+6. **Settle:** the sphere makes one subtle overshoot and settles into the idle breathing state. Then switch to live listening/processing/speaking states as appropriate.
+
+The sequence should feel premium, precise and futuristic, with an original NOVA/NOS visual identity. Use the broad interaction idea of a 3D ring-based biometric startup reveal as inspiration, but do not copy Apple's Face ID animation, assets, exact geometry, or timing.
+
+Motion requirements:
+- Use Compose animation/Canvas/graphics transforms or another lightweight native implementation; choose the simplest performant approach.
+- Create real perspective using 3D rotations/camera distance where supported. A 2D spin of concentric circles is not sufficient.
+- Coordinate ring depth, scale, alpha, stroke width and blur/trail with animation progress.
+- Fake motion blur should be directional and transient: a few offset translucent ring/sphere after-images or tapered trails, disabled once motion settles.
+- Avoid heavy full-screen blur, constant particle simulation, or unnecessary offscreen rendering.
+- Keep the complete intro short and skippable; never delay microphone readiness or the user's ability to speak. If the user starts speaking during the reveal, transition immediately into listening.
+- Respect Reduce Motion: replace the 3D spin with a short fade/scale reveal.
+- Ensure the reveal runs on invocation, not every unrelated recomposition. Define sensible repeat behaviour for subsequent summons.
+
+Acceptance: first invocation visibly shows a 3D multi-axis ring assembly/rotation and then reveals a dimensional sphere in the lower-middle screen position. The result must not look like a flat circle, the orb must not sit too high, and the animation must not block voice capture.
+
+## 8. Animated reminder time adjustment clock
+
+The user also wants the clock/time-adjustment interaction to feel fluid and tactile.
+
+- Audit the actual reminder create/edit time picker and any custom clock dial. Improve the real time-adjustment control, not just a decorative clock illustration.
+- When the user opens time adjustment, transition the clock/dial in with a smooth scale/opacity/rotation reveal and a subtle directional motion trail.
+- When switching hour/minute selection, animate the hand/selector smoothly to the selected value; do not teleport it or snap through the wrong direction.
+- Dragging the clock hand must track the finger responsively with stable angle calculations, no jitter, and no accidental jumps at the 12/60 boundary.
+- On selection, use a short spring settle and subtle haptic tick if haptics are enabled.
+- Apply the same lightweight NOS fake motion blur: a brief hand/selector after-image or directional trail only while moving quickly, fading immediately when the finger stops. Never blur the numerals or reduce time readability.
+- Animate AM/PM selection and the final selected-time confirmation with restrained transitions.
+- Keep touch targets accessible and preserve a reliable non-animated/native input path for users who prefer it.
+- Respect Reduce Motion, animation speed, haptics, theme and motion-trail preferences from Personalisation.
+- Preserve correct time semantics, 12/24-hour preferences, locale behaviour, and reminder scheduling. Animation must never alter the selected time or saved reminder timestamp.
+- Do not replace a stable Android time picker with a custom control unless the custom implementation can pass interaction and accessibility tests.
+
+Acceptance: opening the time picker, selecting hour/minutes, dragging the dial, toggling AM/PM, and confirming a reminder all feel smooth, with transient motion trails and exact saved time. Verify edge cases around 12, 00, 59, AM/PM and 24-hour mode.
+
+## Updated completion criteria
+- Orb is lower-middle aligned, genuinely 3D, and has the ring-rotation-to-sphere startup reveal.
+- Reminder time adjustment has smooth hand/selector movement and transient motion blur without changing scheduling accuracy.
