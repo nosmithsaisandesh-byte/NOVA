@@ -2,14 +2,12 @@ package com.nosmith.nova.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,14 +36,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.nosmith.nova.R
-import com.nosmith.nova.ui.gl.Nova3dIntroGlView
 import com.nosmith.nova.ui.theme.NovaColors
 import com.nosmith.nova.ui.theme.NovaMotion
 import com.nosmith.nova.ui.theme.rememberReducedMotion
@@ -177,14 +173,10 @@ fun NovaLogo(
 }
 
 /**
- * Face ID-inspired 3D Biometric Ring Assembly & Sphere Reveal (OpenGL ES 2.0):
- * - 0.00–0.30s: Ignition point
- * - 0.30–0.90s: 6 thin 3D elliptical rings form around shared center
- * - 0.90–2.00s: Independent 3D axes rotation with perspective, depth & directional motion blur
- * - 2.00–2.60s: Accelerating convergence & increased motion blur
- * - 2.60–3.10s: Rings dissolve into Fresnel-lit 3D glass/crimson sphere
- * - 3.10–3.50s: Settle & handoff to lower-middle dashboard sphere
- * Skippable on tap; respects Reduce Motion with a fast fade.
+ * Smooth Particle-to-Shape Morphing + Glitch Decoder Boot Sequence (ZERO bitmap background):
+ *  - 72 particles converge into the pure-vector Cyberpunk N + orbital swoosh
+ *  - Solid razor blades morph smoothly out of the converged particle nodes
+ *  - Glitch decoder reveals "N Ø V A // NOSMITH.EXE" and transitions cleanly via vertical shutter.
  */
 @Composable
 fun NovaBootSequence(
@@ -192,55 +184,148 @@ fun NovaBootSequence(
     onFinished: () -> Unit
 ) {
     val reducedMotion = rememberReducedMotion()
+    val timeline = remember { Animatable(0f) }
 
     LaunchedEffect(visible, reducedMotion) {
-        if (visible && reducedMotion) {
+        if (!visible) return@LaunchedEffect
+        if (reducedMotion) {
+            timeline.snapTo(1f)
             delay(180L)
             onFinished()
+            return@LaunchedEffect
         }
+        timeline.snapTo(0f)
+        timeline.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 2400, easing = LinearEasing)
+        )
+        onFinished()
+    }
+
+    val particleTargets = remember {
+        val list = ArrayList<Offset>(72)
+        for (i in 0 until 18) list.add(Offset(0.29f, 0.18f + (i / 17f) * 0.42f))
+        for (i in 0 until 20) {
+            val f = i / 19f
+            list.add(Offset(0.29f + f * 0.42f, 0.18f + f * 0.42f))
+        }
+        for (i in 0 until 18) list.add(Offset(0.71f, 0.18f + (i / 17f) * 0.42f))
+        for (i in 0 until 16) {
+            val angle = (i / 16.0) * Math.PI * 2.0
+            val rx = 0.42 * cos(angle)
+            val ry = 0.15 * sin(angle)
+            val rad = Math.toRadians(-34.0)
+            list.add(
+                Offset(
+                    (0.50 + rx * cos(rad) - ry * sin(rad)).toFloat(),
+                    (0.39 + rx * sin(rad) + ry * cos(rad)).toFloat()
+                )
+            )
+        }
+        list
     }
 
     AnimatedVisibility(
         visible = visible,
-        exit = fadeOut(animationSpec = NovaMotion.fastTween(180))
+        exit = shrinkVertically(
+            shrinkTowards = Alignment.CenterVertically,
+            animationSpec = NovaMotion.fastTween(180)
+        )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onFinished
-                ),
+                .background(NovaColors.TrueBlack),
             contentAlignment = Alignment.Center
         ) {
-            if (!reducedMotion) {
-                val accentArgb = NovaColors.SignalRed.toArgb().toLong() and 0xFFFFFFFFL
-                val deepArgb = NovaColors.DeepRed.toArgb().toLong() and 0xFFFFFFFFL
-                Nova3dIntroGlView(
-                    accentArgb = accentArgb,
-                    deepArgb = deepArgb,
-                    onFinished = onFinished,
-                    modifier = Modifier.size(320.dp)
-                )
+            val t = timeline.value
+            val morphP = (t / 0.56f).coerceIn(0f, 1f)
+            val smoothMorph = morphP * morphP * (3f - 2f * morphP)
+            val solidP = ((t - 0.42f) / 0.38f).coerceIn(0f, 1f)
+            val decodeStage = when {
+                t < 0.30f -> 0
+                t < 0.60f -> 1
+                else -> 2
             }
 
             Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .offset { IntOffset(0, -140) },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                Canvas(modifier = Modifier.size(256.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val cx = w * 0.5f
+                    val cy = h * 0.39f
+
+                    // Particles converging into N + orbital ring
+                    var prevPos: Offset? = null
+                    particleTargets.forEachIndexed { idx, target ->
+                        val seed = idx * 1.73f
+                        val startX = 0.5f + 0.44f * cos(seed + t * 5f)
+                        val startY = 0.42f + 0.40f * sin(seed * 1.3f - t * 4f)
+                        val curPos = Offset(
+                            (startX + (target.x - startX) * smoothMorph) * w,
+                            (startY + (target.y - startY) * smoothMorph) * h
+                        )
+                        if (prevPos != null && idx % 3 != 0 && solidP < 0.9f) {
+                            drawLine(
+                                color = NovaColors.SignalRed.copy(alpha = 0.45f),
+                                start = prevPos!!,
+                                end = curPos,
+                                strokeWidth = 1.dp.toPx()
+                            )
+                        }
+                        if (solidP < 0.95f) {
+                            drawCircle(
+                                color = if (idx % 5 == 0) NovaColors.White else NovaColors.SignalRed,
+                                radius = (2.6f - smoothMorph * 0.8f).dp.toPx(),
+                                center = curPos
+                            )
+                        }
+                        prevPos = curPos
+                    }
+
+                    // Smooth pure-vector N + orbital swoosh morphing out of converged nodes
+                    if (solidP > 0f) {
+                        val glitchShift = if (t in 0.78f..0.85f) 7.dp.toPx() else 0f
+                        rotate(degrees = -34f, pivot = Offset(cx, cy)) {
+                            drawArc(
+                                color = NovaColors.SignalRed,
+                                startAngle = -140f,
+                                sweepAngle = 360f * solidP,
+                                useCenter = false,
+                                topLeft = Offset(cx - w * 0.42f, cy - h * 0.15f),
+                                size = androidx.compose.ui.geometry.Size(w * 0.84f, h * 0.30f),
+                                style = Stroke(width = 2.4.dp.toPx())
+                            )
+                        }
+                        val bw = 16.dp.toPx() * solidP
+                        val xL = w * 0.29f + glitchShift
+                        val xR = w * 0.71f - glitchShift
+                        val yTop = h * 0.18f
+                        val yBot = h * 0.60f
+                        drawLine(NovaColors.DeepRed, Offset(xL - 3f, yBot), Offset(xL - 3f, yTop), bw)
+                        drawLine(NovaColors.SignalRed, Offset(xL, yBot), Offset(xL, yTop), bw * 0.8f)
+                        drawLine(NovaColors.White, Offset(xL + 2f, yTop), Offset(xR + 2f, yBot), bw * 0.45f)
+                        drawLine(NovaColors.SignalRed, Offset(xL, yTop), Offset(xR, yBot), bw * 0.85f)
+                        drawLine(NovaColors.SignalRed, Offset(xR, yBot), Offset(xR, yTop), bw * 0.85f)
+                    }
+                }
+
                 NovaTextDecoder(
                     text = "N Ø V A // NOSMITH.EXE",
                     style = MaterialTheme.typography.headlineMedium,
                     color = NovaColors.White,
-                    decodeKey = if (visible) 1 else 0
+                    decodeKey = decodeStage
                 )
+
                 Text(
-                    text = "TAP TO SKIP",
+                    text = when {
+                        t < 0.56f -> "MORPHING PARTICLE MATRIX..."
+                        t < 0.85f -> "DECODING SIGNAL..."
+                        else -> "NOVA v1.0.0.1 // SYSTEM ONLINE"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = NovaColors.SignalRed
                 )

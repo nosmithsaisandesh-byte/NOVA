@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -36,7 +38,7 @@ import com.nosmith.nova.domain.intelligence.NovaIntent
 import com.nosmith.nova.domain.intelligence.VoiceConversationContext
 import com.nosmith.nova.domain.model.ParsedVoiceCommand
 import com.nosmith.nova.ui.components.NovaOrbState
-import com.nosmith.nova.ui.components.NovaVoiceOrb
+import com.nosmith.nova.ui.gl.Nova3dAssistantOrbGlView
 import com.nosmith.nova.ui.hud.AlertHud
 import com.nosmith.nova.ui.overlay.FloatingVoiceHud
 import com.nosmith.nova.ui.theme.NovaTheme
@@ -70,6 +72,7 @@ class NovaVoiceInteractionSession(context: Context) :
     private var clarificationPrompt by mutableStateOf<String?>(null)
     private var extractedTaskHint by mutableStateOf<String?>(null)
     private var isConfirmed by mutableStateOf(false)
+    private var isDismissing by mutableStateOf(false)
     private var isSummoning by mutableStateOf(true)
     private var summonToken by mutableStateOf(0)
     private var lastTranscript = ""
@@ -198,6 +201,7 @@ class NovaVoiceInteractionSession(context: Context) :
                         }
 
                         val orbState = when {
+                            isDismissing -> NovaOrbState.DISMISS
                             isConfirmed -> NovaOrbState.SUCCESS
                             isSummoning -> NovaOrbState.SUMMONING
                             speechState is SpeechState.Listening -> NovaOrbState.LISTENING
@@ -206,6 +210,8 @@ class NovaVoiceInteractionSession(context: Context) :
                             else -> NovaOrbState.SUMMONING
                         }
                         val rmsLevel = (speechState as? SpeechState.Listening)?.rmsLevel ?: 0f
+                        val accentArgb = com.nosmith.nova.ui.theme.NovaColors.SignalRed.toArgb().toLong() and 0xFFFFFFFFL
+                        val deepArgb = com.nosmith.nova.ui.theme.NovaColors.DeepRed.toArgb().toLong() and 0xFFFFFFFFL
 
                         Box(
                             modifier = Modifier
@@ -269,20 +275,24 @@ class NovaVoiceInteractionSession(context: Context) :
                                         )
                                     },
                                     onDismiss = {
-                                        app.soundEngine.play(NovaSoundEffect.MIC_OFF)
-                                        app.haptics.pulseMicOff()
-                                        finish()
+                                        sessionScope.launch {
+                                            isDismissing = true
+                                            app.soundEngine.play(NovaSoundEffect.MIC_OFF)
+                                            app.haptics.pulseMicOff()
+                                            delay(210L)
+                                            finish()
+                                        }
                                     }
                                 )
-                                NovaVoiceOrb(
+                                Nova3dAssistantOrbGlView(
+                                    summonToken = summonToken,
                                     orbState = orbState,
                                     rmsLevel = rmsLevel,
                                     assistantName = assistantName,
-                                    size = 148.dp,
-                                    orbStyle = orbStyle,
-                                    orbScale = orbScale,
-                                    glowStrength = orbGlow,
-                                    playSummonRingsOnMount = true,
+                                    accentArgb = accentArgb,
+                                    deepArgb = deepArgb,
+                                    reducedMotion = reducedMotion,
+                                    modifier = Modifier.size(184.dp * orbScale.coerceIn(0.80f, 1.25f)),
                                     onClick = {
                                         if (speechState is SpeechState.Listening) {
                                             speechEngine.stopListening()
@@ -317,6 +327,7 @@ class NovaVoiceInteractionSession(context: Context) :
         clarificationPrompt = null
         extractedTaskHint = null
         isConfirmed = false
+        isDismissing = false
         summonToken++
         speechEngine.startListening(
             languageTag = app.preferences.getLanguage().tag,
