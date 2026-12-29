@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,6 +39,7 @@ import com.nosmith.nova.domain.intelligence.NovaIntent
 import com.nosmith.nova.domain.intelligence.VoiceConversationContext
 import com.nosmith.nova.domain.model.ParsedVoiceCommand
 import com.nosmith.nova.ui.components.NovaOrbState
+import com.nosmith.nova.ui.components.NovaVoiceBeam
 import com.nosmith.nova.ui.gl.Nova3dAssistantOrbGlView
 import com.nosmith.nova.ui.hud.AlertHud
 import com.nosmith.nova.ui.overlay.FloatingVoiceHud
@@ -210,6 +212,17 @@ class NovaVoiceInteractionSession(context: Context) :
                             else -> NovaOrbState.SUMMONING
                         }
                         val rmsLevel = (speechState as? SpeechState.Listening)?.rmsLevel ?: 0f
+                        val partialText = (speechState as? SpeechState.Listening)?.partialText.orEmpty()
+                        val wordCount = remember(partialText) {
+                            partialText.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+                        }
+                        val wordPulse = remember { androidx.compose.animation.core.Animatable(0f) }
+                        LaunchedEffect(wordCount, orbState) {
+                            if (!reducedMotion && (orbState == NovaOrbState.LISTENING || orbState == NovaOrbState.SPEAKING) && wordCount > 0) {
+                                wordPulse.snapTo(1f)
+                                wordPulse.animateTo(0f, androidx.compose.animation.core.tween(260))
+                            }
+                        }
                         val accentArgb = com.nosmith.nova.ui.theme.NovaColors.SignalRed.toArgb().toLong() and 0xFFFFFFFFL
                         val deepArgb = com.nosmith.nova.ui.theme.NovaColors.DeepRed.toArgb().toLong() and 0xFFFFFFFFL
 
@@ -284,6 +297,15 @@ class NovaVoiceInteractionSession(context: Context) :
                                         }
                                     }
                                 )
+                                NovaVoiceBeam(
+                                    rmsLevel = rmsLevel,
+                                    listening = orbState == NovaOrbState.LISTENING,
+                                    processing = orbState == NovaOrbState.PROCESSING,
+                                    speaking = orbState == NovaOrbState.SPEAKING,
+                                    wordPulse = wordPulse.value,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = androidx.compose.ui.Alignment.Center
+                                ) {
                                 Nova3dAssistantOrbGlView(
                                     summonToken = summonToken,
                                     orbState = orbState,
@@ -292,6 +314,7 @@ class NovaVoiceInteractionSession(context: Context) :
                                     accentArgb = accentArgb,
                                     deepArgb = deepArgb,
                                     reducedMotion = reducedMotion,
+                                    wordPulse = wordPulse.value,
                                     modifier = Modifier.size(184.dp * orbScale.coerceIn(0.80f, 1.25f)),
                                     onClick = {
                                         if (speechState is SpeechState.Listening) {
@@ -307,6 +330,7 @@ class NovaVoiceInteractionSession(context: Context) :
                                         }
                                     }
                                 )
+                                }
                             }
                         }
                 }

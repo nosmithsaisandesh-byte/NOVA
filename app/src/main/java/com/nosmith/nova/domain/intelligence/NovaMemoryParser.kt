@@ -40,7 +40,7 @@ object NovaMemoryParser {
     )
 
     private val RETRIEVE_REGEX = Regex(
-        """^\s*(?:(?:tell\s+me|can\s+you\s+tell\s+me)\s+)?where\s+(?:(?:did|do)\s+i\s+(?:keep|put|place|leave)\s+|(?:is|are)\s+)(?:my\s+|the\s+)?(.+?)(?:\s+(?:kept|placed|located|is|are))?[\s.?!]*$""",
+        """^\s*(?:(?:tell\s+me|can\s+you\s+tell\s+me)\s+)?where(?:'s|\s+(?:(?:did|do)\s+i\s+(?:keep|put|place|leave|store)\s+|(?:is|are|was|were)\s+)|\s+)(?:my\s+|the\s+)?(.+?)(?:\s+(?:kept|placed|located|stored|is|are))?[\s.?!]*$""",
         RegexOption.IGNORE_CASE
     )
 

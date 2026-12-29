@@ -421,11 +421,24 @@ fun NovaDashboardScreen(
                     else -> if (masterEnabled) "TAP OR HOLD ORB • SAY \"$wakePhrase\"" else "MASTER ENGINE DISARMED"
                 }
 
+                val partialText = (speechState as? SpeechState.Listening)?.partialText.orEmpty()
+                val wordCount = remember(partialText) {
+                    partialText.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+                }
+                val wordPulse = remember { androidx.compose.animation.core.Animatable(0f) }
+                LaunchedEffect(wordCount, orbState) {
+                    if ((orbState == NovaOrbState.LISTENING || orbState == NovaOrbState.SPEAKING) && wordCount > 0) {
+                        wordPulse.snapTo(1f)
+                        wordPulse.animateTo(0f, androidx.compose.animation.core.tween(260))
+                    }
+                }
+
                 NovaVoiceBeam(
                     rmsLevel = normalizedRms,
                     listening = orbState == NovaOrbState.LISTENING,
                     processing = orbState == NovaOrbState.PROCESSING,
                     speaking = orbState == NovaOrbState.SPEAKING,
+                    wordPulse = wordPulse.value,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                 Column(
@@ -444,6 +457,7 @@ fun NovaDashboardScreen(
                         orbStyle = orbStyle,
                         orbScale = orbScale,
                         glowStrength = orbGlowStrength,
+                        partialText = partialText,
                         onClick = {
                             haptics.pulseButtonPress()
                             if (speechState is SpeechState.Listening) {

@@ -89,7 +89,8 @@ fun Nova3dAssistantOrbGlView(
     deepArgb: Long,
     reducedMotion: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    wordPulse: Float = 0f
 ) {
     val context = LocalContext.current
     val renderer = remember {
@@ -110,7 +111,8 @@ fun Nova3dAssistantOrbGlView(
         rmsLevel = rmsLevel,
         accentArgb = accentArgb,
         deepArgb = deepArgb,
-        reducedMotion = reducedMotion
+        reducedMotion = reducedMotion,
+        wordPulse = wordPulse
     )
 
     val glView = remember(context) {
@@ -177,6 +179,7 @@ private class Nova3dAssistantOrbRenderer(
 
     @Volatile private var currentOrbState: NovaOrbState = NovaOrbState.SUMMONING
     @Volatile private var targetRms: Float = 0f
+    @Volatile private var wordPulse: Float = 0f
     @Volatile private var summonStartMs: Long = SystemClock.elapsedRealtime()
     @Volatile private var dismissStartMs: Long = -1L
 
@@ -237,7 +240,8 @@ private class Nova3dAssistantOrbRenderer(
         rmsLevel: Float,
         accentArgb: Long,
         deepArgb: Long,
-        reducedMotion: Boolean
+        reducedMotion: Boolean,
+        wordPulse: Float = 0f
     ) {
         if (orbState == NovaOrbState.DISMISS && currentOrbState != NovaOrbState.DISMISS) {
             dismissStartMs = SystemClock.elapsedRealtime()
@@ -246,6 +250,7 @@ private class Nova3dAssistantOrbRenderer(
         }
         this.currentOrbState = orbState
         this.targetRms = rmsLevel.coerceIn(0f, 1f)
+        this.wordPulse = wordPulse.coerceIn(0f, 1f)
         this.accentArgb = accentArgb
         this.deepArgb = deepArgb
         this.reducedMotion = reducedMotion
@@ -367,7 +372,7 @@ private class Nova3dAssistantOrbRenderer(
         // 1. Ignition core / Engineered Cyberpunk AI Reactor Core
         val ignitionPulse = 0.11f * ignitionAlpha * (0.85f + 0.15f * sin(elapsedSec * 5f))
         val baseCoreScale = if (tScaled < 3.90f) ignitionPulse else (0.11f + 0.89f * coreExpand)
-        val liveScale = 1f + smoothRms * 0.11f + speakPulse * 0.05f + 0.015f * sin(elapsedSec * 1.8f)
+        val liveScale = 1f + smoothRms * 0.11f + wordPulse * 0.07f + speakPulse * 0.05f + 0.015f * sin(elapsedSec * 1.8f)
         val coreAlpha = (if (tScaled < 3.90f) ignitionAlpha else 1f) * dismissAlpha
 
         if (coreAlpha > 0.01f) {
@@ -526,29 +531,63 @@ private class Nova3dAssistantOrbRenderer(
         val eyeSpacing = 0.138f * scale
         val eyeY = 0.010f * scale
         val eyeZ = 0.470f * scale
-        val cylW = 0.074f * scale
-        val cylH = (0.152f + smoothSpeaking * 0.014f * sin(elapsedSec * 9f) + smoothListening * 0.012f) * lidOpen * scale
+        val cylW = 0.074f * scale * (1f + wordPulse * 0.08f)
+        val cylH = (0.152f + smoothSpeaking * 0.014f * sin(elapsedSec * 9f) + smoothListening * 0.012f + wordPulse * 0.018f) * lidOpen * scale
 
         GLES20.glDepthMask(true)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glUniform1i(uModeLoc, 5)
         GLES20.glUniform3f(uColorLoc, ar, ag, ab)
-        GLES20.glUniform1f(uAlphaLoc, alpha)
+
+        val isSmile = currentOrbState == NovaOrbState.SUCCESS
+        val velX = if (reducedMotion) 0f else cos(lookCycle) * 0.036f * focusFactor
 
         for (side in -1..1 step 2) {
             val ex = side * eyeSpacing + trackX * scale
             val ey = eyeY + trackY * scale
-            // Subtle perspective narrowing on the far eye when looking sideways
             val parallaxW = cylW * (1f - side * (trackX / 0.06f) * 0.10f).coerceIn(0.86f, 1.12f)
 
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, ex, ey, eyeZ)
-            Matrix.rotateM(modelMatrix, 0, side * 10f, 0f, 1f, 0f)
-            Matrix.scaleM(modelMatrix, 0, parallaxW, cylH, 0.042f * scale)
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uModelLoc, 1, false, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-            drawMesh(eyeUnitMesh)
+            if (isSmile) {
+                // Happy bent semi-circle smile arch (3 curved segments per eye)
+                GLES20.glUniform1f(uAlphaLoc, alpha)
+                for (seg in -1..1) {
+                    val sx = ex + seg * 0.044f * scale
+                    val sy = ey + (if (seg == 0) 0.022f else -0.008f) * scale
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, sx, sy, eyeZ)
+                    Matrix.rotateM(modelMatrix, 0, -seg * 28f, 0f, 0f, 1f)
+                    Matrix.scaleM(modelMatrix, 0, 0.036f * scale, 0.022f * scale, 0.030f * scale)
+                    Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+                    GLES20.glUniformMatrix4fv(uModelLoc, 1, false, modelMatrix, 0)
+                    GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                    drawMesh(eyeUnitMesh)
+                }
+            } else {
+                // Directional motion blur trail when eyes saccade
+                if (abs(velX) > 0.008f) {
+                    for (k in 2 downTo 1) {
+                        GLES20.glUniform1f(uAlphaLoc, alpha * (0.24f - k * 0.08f))
+                        Matrix.setIdentityM(modelMatrix, 0)
+                        Matrix.translateM(modelMatrix, 0, ex - velX * k * 0.35f * scale, ey, eyeZ - 0.005f * scale)
+                        Matrix.rotateM(modelMatrix, 0, side * 10f, 0f, 1f, 0f)
+                        Matrix.scaleM(modelMatrix, 0, parallaxW, cylH, 0.040f * scale)
+                        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+                        GLES20.glUniformMatrix4fv(uModelLoc, 1, false, modelMatrix, 0)
+                        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                        drawMesh(eyeUnitMesh)
+                    }
+                }
+
+                GLES20.glUniform1f(uAlphaLoc, alpha)
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, ex, ey, eyeZ)
+                Matrix.rotateM(modelMatrix, 0, side * 10f, 0f, 1f, 0f)
+                Matrix.scaleM(modelMatrix, 0, parallaxW, cylH, 0.042f * scale)
+                Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+                GLES20.glUniformMatrix4fv(uModelLoc, 1, false, modelMatrix, 0)
+                GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                drawMesh(eyeUnitMesh)
+            }
         }
     }
 

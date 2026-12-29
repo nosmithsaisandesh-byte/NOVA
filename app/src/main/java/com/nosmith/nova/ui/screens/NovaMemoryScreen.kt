@@ -150,7 +150,7 @@ fun NovaMemoryScreen(
                                 .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("SAVE LOCALLY", style = MaterialTheme.typography.labelLarge, color = NovaColors.White)
+                            Text("SAVE", style = MaterialTheme.typography.labelLarge, color = NovaColors.White)
                         }
                         if (memories.isNotEmpty()) {
                             Box(

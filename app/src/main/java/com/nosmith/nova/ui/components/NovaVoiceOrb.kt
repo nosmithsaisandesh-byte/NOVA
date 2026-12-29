@@ -80,6 +80,7 @@ fun NovaVoiceOrb(
     orbStyle: NovaOrbStyle = NovaOrbStyle.LIQUID_CORE,
     orbScale: Float = 1.0f,
     glowStrength: Float = 1.0f,
+    partialText: String = "",
     playSummonRingsOnMount: Boolean = false,
     onLongClick: (() -> Unit)? = null
 ) {
@@ -200,6 +201,28 @@ fun NovaVoiceOrb(
         label = "orb_gaze_y"
     )
 
+    // Track gaze velocity for directional eye motion blur
+    var prevGazeX by remember { mutableFloatStateOf(0f) }
+    var prevGazeY by remember { mutableFloatStateOf(0f) }
+    val gazeVelX = (smoothGazeX - prevGazeX).coerceIn(-0.25f, 0.25f)
+    val gazeVelY = (smoothGazeY - prevGazeY).coerceIn(-0.25f, 0.25f)
+    LaunchedEffect(smoothGazeX, smoothGazeY) {
+        prevGazeX = smoothGazeX
+        prevGazeY = smoothGazeY
+    }
+
+    // Per-word kinetic reaction when speaking
+    val wordPulse = remember { Animatable(0f) }
+    val wordCount = remember(partialText) {
+        partialText.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+    }
+    LaunchedEffect(wordCount, orbState) {
+        if (!reducedMotion && (orbState == NovaOrbState.LISTENING || orbState == NovaOrbState.SPEAKING) && wordCount > 0) {
+            wordPulse.snapTo(1f)
+            wordPulse.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
+        }
+    }
+
     LaunchedEffect(playSummonRingsOnMount, reducedMotion) {
         if (playSummonRingsOnMount && !reducedMotion) {
             summonRings.snapTo(0f)
@@ -275,10 +298,10 @@ fun NovaVoiceOrb(
             val intensity = motionConfig.effectiveIntensity
             val breathDelta = if (reducedMotion) 0f else (breath - 0.5f) * 0.025f * intensity
             val radius = when (orbState) {
-                NovaOrbState.LISTENING -> baseR * (1.03f + smoothRms * 0.14f)
-                NovaOrbState.SPEAKING -> baseR * (1.02f + (if (reducedMotion) 0f else breath * 0.05f) + smoothRms * 0.10f)
+                NovaOrbState.LISTENING -> baseR * (1.03f + smoothRms * 0.14f + wordPulse.value * 0.06f)
+                NovaOrbState.SPEAKING -> baseR * (1.02f + (if (reducedMotion) 0f else breath * 0.05f) + smoothRms * 0.10f + wordPulse.value * 0.05f)
                 NovaOrbState.PROCESSING -> baseR * 0.98f
-                NovaOrbState.SUCCESS -> baseR * 1.06f
+                NovaOrbState.SUCCESS -> baseR * 1.07f
                 NovaOrbState.ERROR -> baseR * 1.01f
                 else -> baseR * (1f + breathDelta)
             }
@@ -295,7 +318,7 @@ fun NovaVoiceOrb(
                 )
             }
 
-            // Core 3D dimensional sphere
+            // Core 3D dimensional sphere matching reference
             val sphereReveal = if (sr < 0.96f) (sr * 1.15f).coerceIn(0.15f, 1f) else 1f
             drawDimensionalSphere(
                 center = center,
@@ -312,7 +335,10 @@ fun NovaVoiceOrb(
                 white = white,
                 blinkOpen = blinkOpen.value,
                 gazeX = smoothGazeX,
-                gazeY = smoothGazeY
+                gazeY = smoothGazeY,
+                gazeVelX = if (reducedMotion) 0f else gazeVelX,
+                gazeVelY = if (reducedMotion) 0f else gazeVelY,
+                wordPulse = wordPulse.value
             )
         }
     }
@@ -338,31 +364,65 @@ internal fun DrawScope.drawDimensionalSphere(
     white: Color,
     blinkOpen: Float = 1f,
     gazeX: Float = 0f,
-    gazeY: Float = 0f
+    gazeY: Float = 0f,
+    gazeVelX: Float = 0f,
+    gazeVelY: Float = 0f,
+    wordPulse: Float = 0f
 ) {
     if (radius <= 2f) return
     val glowFactor = glowStrength.coerceIn(0.35f, 1.50f)
 
-    // 1. Restrained atmospheric ambient bloom behind the sphere
+    // 0. Soft floor reflection / glow pool beneath the sphere (matching reference)
+    val floorAlpha = (0.26f + rms * 0.22f + wordPulse * 0.14f) * glowFactor
+    drawOval(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                accent.copy(alpha = floorAlpha.coerceIn(0.06f, 0.50f)),
+                deep.copy(alpha = (floorAlpha * 0.45f).coerceIn(0.03f, 0.26f)),
+                Color.Transparent
+            ),
+            center = Offset(center.x, center.y + radius * 1.18f),
+            radius = radius * 1.05f
+        ),
+        topLeft = Offset(center.x - radius * 0.95f, center.y + radius * 0.92f),
+        size = Size(radius * 1.90f, radius * 0.52f)
+    )
+
+    // 1. Voice-responsive concentric circles (no straight lines) + ambient aura
+    if (orbState == NovaOrbState.LISTENING || orbState == NovaOrbState.SPEAKING || wordPulse > 0.05f) {
+        val ringBoost = (rms * 0.9f + wordPulse * 0.55f).coerceIn(0.15f, 1.4f)
+        for (idx in 0 until 3) {
+            val phase = ((drift / (2f * PI.toFloat())) + idx * 0.333f) % 1f
+            val ringR = radius * (1.06f + phase * (0.38f + ringBoost * 0.22f))
+            val ringAlpha = (1f - phase) * (0.34f * ringBoost) * glowFactor
+            drawCircle(
+                color = if (idx == 0 && wordPulse > 0.2f) white.copy(alpha = ringAlpha) else accent.copy(alpha = ringAlpha),
+                radius = ringR,
+                center = center,
+                style = Stroke(width = (1.5f * (1f - phase) + 0.6f).dp.toPx())
+            )
+        }
+    }
+
     val ambientAlpha = when (orbState) {
-        NovaOrbState.LISTENING -> 0.28f + rms * 0.22f
-        NovaOrbState.SPEAKING -> 0.24f + breath * 0.08f
+        NovaOrbState.LISTENING -> 0.28f + rms * 0.24f + wordPulse * 0.14f
+        NovaOrbState.SPEAKING -> 0.24f + breath * 0.08f + wordPulse * 0.12f
         NovaOrbState.PROCESSING -> 0.22f
-        NovaOrbState.SUCCESS -> 0.34f
+        NovaOrbState.SUCCESS -> 0.36f
         NovaOrbState.ERROR -> 0.30f
         else -> 0.14f + breath * 0.05f
     } * glowFactor
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                accent.copy(alpha = ambientAlpha.coerceIn(0.04f, 0.45f)),
+                accent.copy(alpha = ambientAlpha.coerceIn(0.04f, 0.48f)),
                 deep.copy(alpha = (ambientAlpha * 0.45f).coerceIn(0.02f, 0.22f)),
                 Color.Transparent
             ),
             center = center,
-            radius = radius * 1.48f
+            radius = radius * 1.46f
         ),
-        radius = radius * 1.48f,
+        radius = radius * 1.46f,
         center = center
     )
 
@@ -396,89 +456,97 @@ internal fun DrawScope.drawDimensionalSphere(
             center = center
         )
 
-        // 3. Smooth flowing Siri-like internal fluid gradient lobes
-        val rotSpeed = if (orbState == NovaOrbState.PROCESSING) drift * 2.0f else drift
+        // Fluid gradient lobes matching reference dark obsidian glass + internal luminous clouds
+        val rotSpeed = if (orbState == NovaOrbState.PROCESSING) drift * 2.1f else drift
         val layerAmp = when (orbState) {
-            NovaOrbState.LISTENING -> 0.20f + rms * 0.18f
-            NovaOrbState.SPEAKING -> 0.18f + breath * 0.08f
-            NovaOrbState.PROCESSING -> 0.22f
-            else -> 0.14f
+            NovaOrbState.LISTENING -> 0.22f + rms * 0.18f + wordPulse * 0.08f
+            NovaOrbState.SPEAKING -> 0.19f + breath * 0.08f + wordPulse * 0.06f
+            NovaOrbState.PROCESSING -> 0.24f
+            else -> 0.15f
+        }
+        val styleBoost = when (orbStyle) {
+            NovaOrbStyle.PLASMA -> 1.25f
+            NovaOrbStyle.MINIMAL_PULSE -> 0.62f
+            NovaOrbStyle.GLASS -> 0.88f
+            NovaOrbStyle.LIQUID_CORE -> 1.0f
         }
 
-        // Fluid gradient lobe 1 (vibrant Signal Red flowing wave)
+        // Lobe 1: Left-center radiant crimson cloud
         val lobeA = Offset(
-            center.x + cos(rotSpeed) * radius * layerAmp,
-            center.y + sin(rotSpeed * 0.8f) * radius * layerAmp
+            center.x - radius * 0.24f + cos(rotSpeed) * radius * layerAmp * 0.65f,
+            center.y + radius * 0.04f + sin(rotSpeed * 0.8f) * radius * layerAmp * 0.65f
         )
         drawCircle(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0.0f to accent.copy(alpha = if (orbStyle == NovaOrbStyle.MINIMAL_PULSE) 0.45f else 0.72f),
-                    0.52f to deep.copy(alpha = 0.42f),
+                    0.0f to accent.copy(alpha = (0.76f * styleBoost).coerceIn(0.25f, 0.92f)),
+                    0.48f to deep.copy(alpha = 0.48f),
                     1.0f to Color.Transparent
                 ),
                 center = lobeA,
-                radius = radius * 0.98f
+                radius = radius * 0.82f
             ),
-            radius = radius * 0.98f,
+            radius = radius * 0.82f,
             center = lobeA
         )
 
-        // Fluid gradient lobe 2 (opposing warm rose-crimson Siri wave)
+        // Lobe 2: Lower-left warm rose-crimson Siri glow (reference emerald-cyan spot -> warm crimson-rose)
         val lobeB = Offset(
-            center.x - sin(rotSpeed * 0.85f) * radius * (layerAmp + 0.06f),
-            center.y + cos(rotSpeed * 1.05f) * radius * (layerAmp + 0.06f)
+            center.x - radius * 0.06f - sin(rotSpeed * 0.85f) * radius * layerAmp * 0.7f,
+            center.y + radius * 0.24f + cos(rotSpeed * 1.05f) * radius * layerAmp * 0.6f
         )
         drawCircle(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0.0f to Color(0xFFFF5E73).copy(alpha = 0.46f + rms * 0.22f),
-                    0.45f to accent.copy(alpha = 0.34f),
+                    0.0f to Color(0xFFFF6E84).copy(alpha = ((0.54f + rms * 0.24f + wordPulse * 0.18f) * styleBoost).coerceIn(0.2f, 0.85f)),
+                    0.45f to accent.copy(alpha = 0.36f),
                     1.0f to Color.Transparent
                 ),
                 center = lobeB,
-                radius = radius * 0.84f
+                radius = radius * 0.72f
             ),
-            radius = radius * 0.84f,
+            radius = radius * 0.72f,
             center = lobeB
         )
 
-        // Fluid gradient lobe 3 (deep velvet crimson anchor)
-        val lobeC = Offset(
-            center.x + sin(rotSpeed * 0.65f + 2.1f) * radius * 0.22f,
-            center.y - cos(rotSpeed * 0.75f + 1.4f) * radius * 0.22f
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    deep.copy(alpha = 0.68f),
-                    Color(0xFF3A0410).copy(alpha = 0.35f),
-                    Color.Transparent
+        // Lobe 3: Right-side deep crimson-magenta cloud (only in LIQUID_CORE & PLASMA)
+        if (orbStyle != NovaOrbStyle.MINIMAL_PULSE) {
+            val lobeC = Offset(
+                center.x + radius * 0.26f + sin(rotSpeed * 0.65f + 2.1f) * radius * 0.14f,
+                center.y - radius * 0.14f - cos(rotSpeed * 0.75f + 1.4f) * radius * 0.14f
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFC81432).copy(alpha = (0.58f * styleBoost).coerceAtMost(0.82f)),
+                        deep.copy(alpha = 0.30f),
+                        Color.Transparent
+                    ),
+                    center = lobeC,
+                    radius = radius * 0.68f
                 ),
-                center = lobeC,
-                radius = radius * 0.88f
-            ),
-            radius = radius * 0.88f,
-            center = lobeC
-        )
+                radius = radius * 0.68f,
+                center = lobeC
+            )
+        }
 
-        // 4. Soft central Siri energy bloom
+        // 4. Soft central energy bloom (pops per word!)
         val coreOffset = Offset(
-            center.x + cos(rotSpeed * 1.2f) * radius * 0.05f,
-            center.y + sin(rotSpeed * 1.1f) * radius * 0.05f
+            center.x + cos(rotSpeed * 1.2f) * radius * 0.04f,
+            center.y + sin(rotSpeed * 1.1f) * radius * 0.04f
         )
         val coreRadius = radius * when (orbState) {
-            NovaOrbState.LISTENING -> 0.68f + rms * 0.20f
-            NovaOrbState.SPEAKING -> 0.64f + breath * 0.10f + rms * 0.14f
-            NovaOrbState.PROCESSING -> 0.60f
-            NovaOrbState.SUCCESS -> 0.74f
-            else -> 0.56f + breath * 0.05f
+            NovaOrbState.LISTENING -> 0.64f + rms * 0.22f + wordPulse * 0.12f
+            NovaOrbState.SPEAKING -> 0.60f + breath * 0.10f + wordPulse * 0.10f
+            NovaOrbState.PROCESSING -> 0.56f
+            NovaOrbState.SUCCESS -> 0.76f
+            else -> 0.50f + breath * 0.05f
         }
         drawCircle(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0.0f to Color(0xFFFF6B7D).copy(alpha = if (orbState == NovaOrbState.LISTENING) 0.48f else 0.26f),
-                    0.45f to accent.copy(alpha = 0.35f),
+                    0.0f to Color(0xFFFF7A8E).copy(alpha = (0.30f + rms * 0.22f + wordPulse * 0.22f).coerceAtMost(0.65f)),
+                    0.48f to accent.copy(alpha = 0.28f),
                     1.0f to Color.Transparent
                 ),
                 center = coreOffset,
@@ -488,7 +556,7 @@ internal fun DrawScope.drawDimensionalSphere(
             center = coreOffset
         )
 
-        // 5. Two crisp WHITE cylindrical robotic eyes embedded INSIDE the Siri gradient sphere
+        // 5. Two crisp WHITE cylindrical robotic eyes with directional motion blur & happy smile
         drawEmbeddedOrbEyes(
             center = center,
             sphereRadius = radius,
@@ -499,20 +567,23 @@ internal fun DrawScope.drawDimensionalSphere(
             blinkOpen = blinkOpen,
             gazeX = gazeX,
             gazeY = gazeY,
+            gazeVelX = gazeVelX,
+            gazeVelY = gazeVelY,
+            wordPulse = wordPulse,
             accent = accent,
             deep = deep,
             white = white
         )
 
-        // 6. Smooth glass Fresnel rim & soft top-left specular sheen
+        // 6. Clean dark obsidian glass edge vignette & delicate rim highlight (reference style)
         drawCircle(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
                     0.0f to Color.Transparent,
-                    0.66f to Color.Transparent,
-                    0.88f to deep.copy(alpha = 0.36f),
-                    0.96f to accent.copy(alpha = 0.48f),
-                    1.0f to white.copy(alpha = 0.24f)
+                    0.72f to Color.Transparent,
+                    0.91f to Color(0xFF040102).copy(alpha = 0.55f),
+                    0.985f to white.copy(alpha = 0.22f),
+                    1.0f to Color.Transparent
                 ),
                 center = center,
                 radius = radius
@@ -523,16 +594,16 @@ internal fun DrawScope.drawDimensionalSphere(
 
         drawArc(
             brush = Brush.linearGradient(
-                colors = listOf(white.copy(alpha = 0.46f), Color.Transparent),
-                start = Offset(center.x - radius * 0.8f, center.y - radius * 0.8f),
+                colors = listOf(white.copy(alpha = 0.36f), Color.Transparent),
+                start = Offset(center.x - radius * 0.78f, center.y - radius * 0.78f),
                 end = Offset(center.x, center.y)
             ),
-            startAngle = 198f,
-            sweepAngle = 72f,
+            startAngle = 202f,
+            sweepAngle = 68f,
             useCenter = false,
-            topLeft = Offset(center.x - radius * 0.86f, center.y - radius * 0.86f),
-            size = Size(radius * 1.72f, radius * 1.72f),
-            style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
+            topLeft = Offset(center.x - radius * 0.90f, center.y - radius * 0.90f),
+            size = Size(radius * 1.80f, radius * 1.80f),
+            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
         )
     }
 }
@@ -547,23 +618,26 @@ private fun DrawScope.drawEmbeddedOrbEyes(
     blinkOpen: Float,
     gazeX: Float,
     gazeY: Float,
+    gazeVelX: Float,
+    gazeVelY: Float,
+    wordPulse: Float,
     accent: Color,
     deep: Color,
     white: Color
 ) {
-    val baseCylW = sphereRadius * 0.165f
-    val baseCylH = sphereRadius * 0.355f
-    val eyeSpacing = sphereRadius * 0.245f
+    val baseCylW = sphereRadius * 0.145f
+    val baseCylH = sphereRadius * 0.330f
+    val eyeSpacing = sphereRadius * 0.225f
     val effectiveOpen = if (orbState == NovaOrbState.DISMISS) 0.08f else blinkOpen.coerceIn(0.06f, 1f)
 
     val stateWidthScale = when (orbState) {
-        NovaOrbState.LISTENING -> 1.08f + rms * 0.08f
-        NovaOrbState.SPEAKING -> 1.04f + rms * 0.06f
+        NovaOrbState.LISTENING -> 1.06f + rms * 0.08f + wordPulse * 0.08f
+        NovaOrbState.SPEAKING -> 1.04f + rms * 0.06f + wordPulse * 0.06f
         NovaOrbState.ERROR -> 0.94f
         else -> 1f
     }
     val stateHeightScale = when (orbState) {
-        NovaOrbState.LISTENING -> 1.08f + rms * 0.12f
+        NovaOrbState.LISTENING -> 1.06f + rms * 0.12f + wordPulse * 0.10f
         NovaOrbState.SPEAKING -> 1.02f + breath * 0.04f + 0.06f * sin(drift * 4f)
         NovaOrbState.ERROR -> 0.72f
         else -> 1f
@@ -571,13 +645,13 @@ private fun DrawScope.drawEmbeddedOrbEyes(
 
     val lookShiftX = gazeX * sphereRadius * 0.155f
     val lookShiftY = gazeY * sphereRadius * 0.105f
+    val speed = kotlin.math.hypot(gazeVelX, gazeVelY)
 
     listOf(-1f, 1f).forEach { sideSign ->
-        // Subtle 3D spherical parallax: the eye on the far side of the gaze foreshortens slightly
         val parallaxScale = (1f - sideSign * gazeX * 0.10f).coerceIn(0.86f, 1.12f)
         val eyeCenter = Offset(
             center.x + sideSign * eyeSpacing + lookShiftX,
-            center.y - sphereRadius * 0.01f + lookShiftY
+            center.y - sphereRadius * 0.02f + lookShiftY
         )
 
         val cylW = baseCylW * stateWidthScale * parallaxScale
@@ -589,36 +663,60 @@ private fun DrawScope.drawEmbeddedOrbEyes(
         // Soft luminous white outer glow
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color.White.copy(alpha = 0.28f), Color.Transparent),
+                colors = listOf(Color.White.copy(alpha = 0.34f + wordPulse * 0.18f), Color.Transparent),
                 center = eyeCenter,
-                radius = cylH * 0.95f
+                radius = cylH * 1.05f
             ),
-            radius = cylH * 0.95f,
+            radius = cylH * 1.05f,
             center = eyeCenter
         )
 
         when (orbState) {
             NovaOrbState.SUCCESS -> {
-                // Cheerful curved white eyes
-                drawArc(
+                // Happy semi-circle eyes with a warm upward bend (smile acceptance!)
+                val archW = cylW * 2.15f
+                val archH = cylW * 1.55f
+                val archPath = Path().apply {
+                    moveTo(eyeCenter.x - archW * 0.5f, eyeCenter.y + archH * 0.24f)
+                    cubicTo(
+                        eyeCenter.x - archW * 0.28f, eyeCenter.y - archH * 0.55f,
+                        eyeCenter.x + archW * 0.28f, eyeCenter.y - archH * 0.55f,
+                        eyeCenter.x + archW * 0.5f, eyeCenter.y + archH * 0.24f
+                    )
+                }
+                drawPath(
+                    path = archPath,
                     color = Color.White,
-                    startAngle = 195f,
-                    sweepAngle = 150f,
-                    useCenter = false,
-                    topLeft = Offset(eyeCenter.x - cylW * 0.85f, eyeCenter.y - cylW * 0.55f),
-                    size = Size(cylW * 1.70f, cylW * 1.35f),
-                    style = Stroke(width = cylW * 0.42f, cap = StrokeCap.Round)
+                    style = Stroke(width = cylW * 0.44f, cap = StrokeCap.Round)
                 )
             }
             else -> {
-                // Crisp WHITE 3D cylindrical capsule eye with subtle cylindrical shading
+                // Directional motion blur samples when eyes look/saccade quickly
+                if (speed > 0.006f) {
+                    val trailSpan = sphereRadius * 0.24f
+                    for (k in 4 downTo 1) {
+                        val trailOffset = Offset(
+                            -gazeVelX * trailSpan * k * 0.85f,
+                            -gazeVelY * trailSpan * k * 0.85f
+                        )
+                        val trailAlpha = (0.28f - k * 0.055f).coerceIn(0.03f, 0.26f)
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = trailAlpha),
+                            topLeft = topLeft + trailOffset,
+                            size = rectSize,
+                            cornerRadius = corner
+                        )
+                    }
+                }
+
+                // Crisp WHITE 3D cylindrical capsule eye
                 drawRoundRect(
                     brush = Brush.horizontalGradient(
                         colors = listOf(
-                            Color(0xFFE4E7EF),
+                            Color(0xFFEAECEF),
                             Color(0xFFFFFFFF),
-                            Color(0xFFF4F6FA),
-                            Color(0xFFD8DCE6)
+                            Color(0xFFF6F7FA),
+                            Color(0xFFDEE2EA)
                         ),
                         startX = topLeft.x,
                         endX = topLeft.x + cylW
@@ -627,10 +725,9 @@ private fun DrawScope.drawEmbeddedOrbEyes(
                     size = rectSize,
                     cornerRadius = corner
                 )
-                // Subtle top highlight inside the white cylinder for depth
                 if (effectiveOpen > 0.35f) {
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.55f),
+                        color = Color.White.copy(alpha = 0.60f),
                         topLeft = Offset(topLeft.x + cylW * 0.22f, topLeft.y + cylH * 0.08f),
                         size = Size(cylW * 0.26f, cylH * 0.24f),
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(cylW * 0.13f, cylW * 0.13f)

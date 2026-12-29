@@ -423,6 +423,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
             haptics.pulseSuccess()
             soundEngine.play(NovaSoundEffect.SUCCESS)
             pushToast("ARMED: $trimmed")
+            _isVoiceConfirmed.value = true
+            delay(2000L)
+            _isVoiceConfirmed.value = false
         }
         return true
     }

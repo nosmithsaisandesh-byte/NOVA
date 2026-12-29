@@ -3,6 +3,11 @@ package com.nosmith.nova.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -31,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
@@ -75,12 +81,31 @@ fun NovaLogo(
 ) {
     val reducedMotion = rememberReducedMotion()
     val reveal = remember { Animatable(if (animateEntrance && !reducedMotion) 0f else 1f) }
+    val pulseInfinite = rememberInfiniteTransition(label = "nova_logo_pulse")
+    val coreBreath by pulseInfinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "nova_logo_breath"
+    )
+    val sweepAngle by pulseInfinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(6400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "nova_logo_orbit"
+    )
     var glitchTick by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(animateEntrance, reducedMotion) {
         if (animateEntrance && !reducedMotion) {
             reveal.snapTo(0f)
-            reveal.animateTo(1f, animationSpec = NovaMotion.revealTween(420))
+            reveal.animateTo(1f, animationSpec = tween(720, easing = FastOutSlowInEasing))
         } else {
             reveal.snapTo(1f)
         }
@@ -102,6 +127,9 @@ fun NovaLogo(
         val w = this.size.width
         val h = this.size.height
         val p = reveal.value
+        val leftProgress = (p / 0.45f).coerceIn(0f, 1f)
+        val diagProgress = ((p - 0.22f) / 0.50f).coerceIn(0f, 1f)
+        val rightProgress = ((p - 0.48f) / 0.52f).coerceIn(0f, 1f)
         val chroma = when {
             reducedMotion -> 0f
             logoState == NovaLogoState.GLITCH -> if (glitchTick % 2 == 0) 2.2.dp.toPx() else -1.8.dp.toPx()
@@ -109,12 +137,24 @@ fun NovaLogo(
             else -> 0.7.dp.toPx()
         }
 
-        // Tilted orbital swoosh ring
+        // Luminous crimson core glow behind insignia
+        val glowAlpha = if (reducedMotion) 0.20f else (0.18f + coreBreath * 0.16f) * p
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(accentColor.copy(alpha = glowAlpha), Color.Transparent),
+                center = Offset(w * 0.5f, h * 0.5f),
+                radius = w * 0.58f
+            ),
+            radius = w * 0.58f,
+            center = Offset(w * 0.5f, h * 0.5f)
+        )
+
+        // Tilted orbital swoosh ring with animated energy sweep
         rotate(degrees = -34f, pivot = Offset(w * 0.5f, h * 0.5f)) {
             drawArc(
                 color = accentColor.copy(alpha = 0.85f * p),
-                startAngle = -140f,
-                sweepAngle = 360f * p,
+                startAngle = -140f + if (reducedMotion) 0f else sweepAngle * 0.15f,
+                sweepAngle = 310f * p,
                 useCenter = false,
                 topLeft = Offset(w * 0.04f, h * 0.31f),
                 size = androidx.compose.ui.geometry.Size(w * 0.92f, h * 0.38f),
@@ -128,50 +168,54 @@ fun NovaLogo(
         val by = h * 0.84f
         val bw = w * 0.14f
         val slant = w * 0.07f
+        val leftCurBy = ty + (by - ty) * leftProgress
+        val rightCurTy = by - (by - ty) * rightProgress
 
         // Chromatic shadow
         drawPath(
             Path().apply {
                 moveTo(lx + slant + chroma, ty)
                 lineTo(lx + slant + bw + chroma, ty)
-                lineTo(lx + bw + chroma, by)
-                lineTo(lx + chroma, by)
+                lineTo(lx + bw + chroma, leftCurBy)
+                lineTo(lx + chroma, leftCurBy)
                 close()
             },
-            color = NovaColors.DeepRed.copy(alpha = 0.75f * p)
+            color = NovaColors.DeepRed.copy(alpha = 0.75f * leftProgress)
         )
-        // Left pillar
+        // Left pillar (animates top-down)
         drawPath(
             Path().apply {
                 moveTo(lx + slant, ty)
                 lineTo(lx + slant + bw, ty)
-                lineTo(lx + bw, by)
-                lineTo(lx, by)
+                lineTo(lx + bw, leftCurBy)
+                lineTo(lx, leftCurBy)
                 close()
             },
-            color = accentColor.copy(alpha = p)
+            color = accentColor.copy(alpha = leftProgress)
         )
-        // Diagonal razor blade
+        // Diagonal razor blade (animates diagonally across)
+        val diagEndX = (lx + slant + bw * 0.95f) + ((rx - (lx + slant + bw * 0.95f)) * diagProgress)
+        val diagEndY = ty + (by - ty) * diagProgress
         drawPath(
             Path().apply {
                 moveTo(lx + slant + bw * 0.5f, ty)
                 lineTo(lx + slant + bw * 1.45f, ty)
-                lineTo(rx + bw * 0.45f, by)
-                lineTo(rx - bw * 0.50f, by)
+                lineTo(diagEndX + bw * 0.45f, diagEndY)
+                lineTo(diagEndX - bw * 0.50f, diagEndY)
                 close()
             },
-            color = NovaColors.White.copy(alpha = 0.95f * p)
+            color = NovaColors.White.copy(alpha = 0.95f * diagProgress)
         )
-        // Right pillar
+        // Right pillar (animates bottom-up)
         drawPath(
             Path().apply {
-                moveTo(rx + slant, ty)
-                lineTo(rx + slant + bw, ty)
+                moveTo(rx + slant, rightCurTy)
+                lineTo(rx + slant + bw, rightCurTy)
                 lineTo(rx + bw, by)
                 lineTo(rx, by)
                 close()
             },
-            color = accentColor.copy(alpha = p)
+            color = accentColor.copy(alpha = rightProgress)
         )
     }
 }

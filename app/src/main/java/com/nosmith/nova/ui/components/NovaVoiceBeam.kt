@@ -25,11 +25,8 @@ import com.nosmith.nova.ui.theme.NovaMotion
 import com.nosmith.nova.ui.theme.rememberNovaMotionConfig
 
 /**
- * Native Compose equivalent of Libraries.dev VoiceBeam:
- * Overlays a sound-reactive crimson/cyan glow beam along the bottom edge of a voice/HUD surface.
- * - Reacts to real microphone RMS when listening
- * - Sweeps horizontally when processing = true
- * - Respects Reduce Motion
+ * Native Compose Siri-style ambient glow aura + voice-responsive concentric circles.
+ * Replaces flat horizontal lines with soft radiating rings and per-word kinetic pulses.
  */
 @Composable
 fun NovaVoiceBeam(
@@ -37,7 +34,9 @@ fun NovaVoiceBeam(
     listening: Boolean,
     processing: Boolean = false,
     speaking: Boolean = false,
+    wordPulse: Float = 0f,
     modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.Center,
     content: @Composable BoxScope.() -> Unit
 ) {
     val motionConfig = rememberNovaMotionConfig()
@@ -45,8 +44,8 @@ fun NovaVoiceBeam(
 
     val smoothLevel by animateFloatAsState(
         targetValue = when {
-            listening || speaking -> rmsLevel.coerceIn(0.12f, 1f)
-            processing -> 0.65f
+            listening || speaking -> (rmsLevel.coerceIn(0.16f, 1f) + wordPulse * 0.35f).coerceIn(0.16f, 1.2f)
+            processing -> 0.58f
             else -> 0f
         },
         animationSpec = NovaMotion.snappySpring(),
@@ -54,58 +53,65 @@ fun NovaVoiceBeam(
     )
 
     val infinite = rememberInfiniteTransition(label = "voice_beam_sweep")
-    val sweep by infinite.animateFloat(
+    val ringWave by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1100, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
+            animation = tween(1600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
         ),
-        label = "voice_beam_x"
+        label = "voice_ring_wave"
     )
 
     val accent = NovaColors.SignalRed
     val deep = NovaColors.DeepRed
     val white = NovaColors.White
 
-    Box(modifier = modifier) {
-        content()
+    Box(modifier = modifier, contentAlignment = contentAlignment) {
         if (smoothLevel > 0.02f) {
             Canvas(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(22.dp)
+                    .matchParentSize()
             ) {
-                val w = size.width
-                val h = size.height
-                val centerX = if (processing && !reducedMotion) w * (0.15f + 0.70f * sweep) else w * 0.5f
-                val beamRadius = w * (0.28f + 0.24f * smoothLevel)
-                val primaryColor = if (speaking) white.copy(alpha = 0.85f) else accent
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.44f
+                val baseR = (size.minDimension * 0.32f).coerceAtLeast(48f)
+                val primaryColor = if (speaking) white else accent
 
+                // Soft Siri-style ambient glow aura ("glow thingie")
+                val auraR = baseR * (1.55f + smoothLevel * 0.55f)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            primaryColor.copy(alpha = (0.55f * smoothLevel).coerceIn(0f, 0.75f)),
-                            deep.copy(alpha = (0.26f * smoothLevel).coerceIn(0f, 0.40f)),
+                            primaryColor.copy(alpha = (0.30f * smoothLevel).coerceIn(0f, 0.46f)),
+                            deep.copy(alpha = (0.18f * smoothLevel).coerceIn(0f, 0.28f)),
                             Color.Transparent
                         ),
-                        center = Offset(centerX, h),
-                        radius = beamRadius
+                        center = Offset(cx, cy),
+                        radius = auraR
                     ),
-                    radius = beamRadius,
-                    center = Offset(centerX, h)
+                    radius = auraR,
+                    center = Offset(cx, cy)
                 )
 
-                drawLine(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, deep, primaryColor, deep, Color.Transparent)
-                    ),
-                    start = Offset(0f, h - 1.dp.toPx()),
-                    end = Offset(w, h - 1.dp.toPx()),
-                    strokeWidth = (1.5f + smoothLevel * 2f).dp.toPx()
-                )
+                // Voice-responsive concentric circles (replacing lines)
+                if (!reducedMotion) {
+                    for (i in 0 until 3) {
+                        val phase = (ringWave + i * 0.333f) % 1f
+                        val ringR = baseR * (0.95f + phase * (0.75f + smoothLevel * 0.45f) + wordPulse * 0.14f)
+                        val ringAlpha = (1f - phase) * (0.42f * smoothLevel + wordPulse * 0.22f).coerceIn(0f, 0.65f)
+                        drawCircle(
+                            color = if (i == 0 && wordPulse > 0.15f) white.copy(alpha = ringAlpha) else primaryColor.copy(alpha = ringAlpha),
+                            radius = ringR,
+                            center = Offset(cx, cy),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = (1.4f + (1f - phase) * 1.4f * smoothLevel).dp.toPx()
+                            )
+                        )
+                    }
+                }
             }
         }
+        content()
     }
 }
