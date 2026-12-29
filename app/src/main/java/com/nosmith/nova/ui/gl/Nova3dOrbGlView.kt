@@ -874,19 +874,19 @@ private class Nova3dAssistantOrbRenderer(
                         + vec3(1.0) * (0.30 * spec);
                     gl_FragColor = vec4(eyeCol, uAlpha);
                 } else {
-                    // Silky Siri-style fluid crimson gradient sphere
-                    float fresnel = pow(1.0 - ndotv, 2.2);
+                    // Luminous Siri-style fluid crimson gradient sphere (no black)
+                    float fresnel = pow(1.0 - ndotv, 2.0);
                     vec3 R = reflect(-L, N);
                     float spec = pow(max(dot(R, V), 0.0), 42.0);
-                    float core = pow(ndotv, 1.6);
+                    float core = pow(ndotv, 1.35);
                     float waveA = 0.5 + 0.5 * sin(vWorldPos.y * 3.8 + uTime * (1.4 + uRms * 2.5) + vWorldPos.x * 2.8);
                     float waveB = 0.5 + 0.5 * cos(vWorldPos.x * 3.2 - uTime * 1.1 + vWorldPos.z * 2.6);
                     float fluid = waveA * 0.55 + waveB * 0.45;
-                    vec3 baseCol = vec3(0.035, 0.006, 0.012);
+                    vec3 baseCol = uDeepColor * 0.85 + vec3(0.18, 0.01, 0.03);
                     vec3 col = baseCol
-                        + uDeepColor * (0.55 * core + 0.40 * fluid)
-                        + uColor * ((0.52 + uStateBoost * 0.55) * fluid * core + (0.68 + uStateBoost * 0.25) * fresnel)
-                        + vec3(1.0, 0.85, 0.88) * (0.45 * spec);
+                        + uDeepColor * (0.65 * core + 0.45 * fluid)
+                        + uColor * ((0.65 + uStateBoost * 0.55) * fluid + (0.72 + uStateBoost * 0.25) * fresnel)
+                        + vec3(1.0, 0.82, 0.86) * (0.48 * spec);
                     gl_FragColor = vec4(col, uAlpha);
                 }
             }

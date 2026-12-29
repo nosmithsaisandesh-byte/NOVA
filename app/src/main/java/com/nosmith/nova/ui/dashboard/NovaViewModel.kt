@@ -788,6 +788,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun handleMemoryVoiceCommand(cmd: com.nosmith.nova.domain.intelligence.ParsedMemoryCommand) {
         viewModelScope.launch {
+            _isVoiceOverlayVisible.value = true
             when (cmd.intent) {
                 com.nosmith.nova.domain.intelligence.MemoryIntentType.SAVE,
                 com.nosmith.nova.domain.intelligence.MemoryIntentType.UPDATE -> {

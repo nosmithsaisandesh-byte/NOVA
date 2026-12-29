@@ -35,12 +35,12 @@ object NovaMemoryParser {
     )
 
     private val UPDATE_REGEX = Regex(
-        """^\s*(?:i\s+)?(?:moved|shifted|relocated|put|changed|updated)\s+(?:my\s+|the\s+)?(.+?)\s+(?:to|into|inside|onto|at|in)\s+(.+?)[\s.?!]*$""",
+        """^\s*(?:i\s+)?(?:moved|shifted|relocated|put|kept|left|placed|stored|changed|updated)\s+(?:my\s+|the\s+)?(.+?)\s+(?:to|into|inside|onto|at|in|under|behind|near|on)\s+(.+?)[\s.?!]*$""",
         RegexOption.IGNORE_CASE
     )
 
     private val RETRIEVE_REGEX = Regex(
-        """^\s*(?:(?:tell\s+me|can\s+you\s+tell\s+me)\s+)?where(?:'s|\s+(?:(?:did|do)\s+i\s+(?:keep|put|place|leave|store)\s+|(?:is|are|was|were)\s+)|\s+)(?:my\s+|the\s+)?(.+?)(?:\s+(?:kept|placed|located|stored|is|are))?[\s.?!]*$""",
+        """^\s*(?:(?:tell\s+me|can\s+you\s+tell\s+me)\s+)?(?:where(?:'s|\s+(?:(?:did|do)\s+i\s+(?:keep|put|place|leave|store)\s+|(?:is|are|was|were)\s+)|\s+)|what(?:'s|\s+(?:is|are)\s+))(?:my\s+|the\s+)?(.+?)(?:\s+(?:kept|placed|located|stored|is|are))?[\s.?!]*$""",
         RegexOption.IGNORE_CASE
     )
 
@@ -118,7 +118,8 @@ object NovaMemoryParser {
             }
         }
 
-        val candidateFact = SAVE_REMEMBER_PREFIX_REGEX.find(stripped)?.groupValues?.get(1) ?: stripped
+        val savePrefixMatch = SAVE_REMEMBER_PREFIX_REGEX.find(stripped)
+        val candidateFact = savePrefixMatch?.groupValues?.get(1) ?: stripped
 
         TELUGU_SAVE_REGEX.find(candidateFact)?.let { m ->
             val subj = cleanSubject(m.groupValues[1])
@@ -144,6 +145,27 @@ object NovaMemoryParser {
                     content = loc,
                     normalizedStatement = "Your $subj $verb $loc."
                 )
+            }
+        }
+
+        // When user explicitly says "remember/note/save that <subject> is/are <fact>", allow any fact
+        if (savePrefixMatch != null) {
+            val generalFact = Regex(
+                """^\s*(?:my\s+|the\s+)?([a-zA-Z0-9\u0C00-\u0C7F\s]{2,40}?)\s+(is|are)\s+(.+?)[\s.?!]*$""",
+                RegexOption.IGNORE_CASE
+            ).find(candidateFact)
+            if (generalFact != null) {
+                val subj = cleanSubject(generalFact.groupValues[1])
+                val verb = generalFact.groupValues[2].lowercase(Locale.ROOT)
+                val fact = normalizeToUserPerspective(generalFact.groupValues[3].trim())
+                if (subj.isNotEmpty() && fact.isNotEmpty()) {
+                    return ParsedMemoryCommand(
+                        intent = MemoryIntentType.SAVE,
+                        subject = subj,
+                        content = fact,
+                        normalizedStatement = "Your $subj $verb $fact."
+                    )
+                }
             }
         }
 

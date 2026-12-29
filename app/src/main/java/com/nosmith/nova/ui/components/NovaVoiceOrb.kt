@@ -13,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,6 +38,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -125,6 +129,9 @@ fun NovaVoiceOrb(
     val blinkOpen = remember { Animatable(1f) }
     var saccadeX by remember { mutableFloatStateOf(0f) }
     var saccadeY by remember { mutableFloatStateOf(0f) }
+    var isTouching by remember { mutableStateOf(false) }
+    var touchGazeX by remember { mutableFloatStateOf(0f) }
+    var touchGazeY by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(orbState, reducedMotion) {
         if (reducedMotion || orbState == NovaOrbState.DISMISS) {
@@ -191,14 +198,19 @@ fun NovaVoiceOrb(
     }
 
     val smoothGazeX by animateFloatAsState(
-        targetValue = saccadeX,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 190f),
+        targetValue = if (isTouching) touchGazeX else saccadeX,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 240f),
         label = "orb_gaze_x"
     )
     val smoothGazeY by animateFloatAsState(
-        targetValue = saccadeY,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 190f),
+        targetValue = if (isTouching) touchGazeY else saccadeY,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 240f),
         label = "orb_gaze_y"
+    )
+    val touchPressScale by animateFloatAsState(
+        targetValue = if (isTouching) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 360f),
+        label = "orb_touch_scale"
     )
 
     // Track gaze velocity for directional eye motion blur
@@ -276,9 +288,29 @@ fun NovaVoiceOrb(
         modifier = modifier
             .size(effectiveSize)
             .graphicsLayer {
-                scaleX = stateScale.value
-                scaleY = stateScale.value
+                scaleX = stateScale.value * touchPressScale
+                scaleY = stateScale.value * touchPressScale
                 alpha = stateAlpha.value
+                rotationY = if (isTouching) touchGazeX * 12f else 0f
+                rotationX = if (isTouching) -touchGazeY * 12f else 0f
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val active = event.changes.firstOrNull { it.pressed }
+                        if (active != null) {
+                            isTouching = true
+                            val cx = this@awaitEachGesture.size.width / 2f
+                            val cy = this@awaitEachGesture.size.height / 2f
+                            touchGazeX = ((active.position.x - cx) / cx.coerceAtLeast(1f)).coerceIn(-0.85f, 0.85f)
+                            touchGazeY = ((active.position.y - cy) / cy.coerceAtLeast(1f)).coerceIn(-0.85f, 0.85f)
+                        } else {
+                            isTouching = false
+                            break
+                        }
+                    }
+                }
             }
             .semantics { contentDescription = stateDesc }
             .combinedClickable(
@@ -388,18 +420,30 @@ internal fun DrawScope.drawDimensionalSphere(
         size = Size(radius * 1.90f, radius * 0.52f)
     )
 
-    // 1. Voice-responsive concentric circles (no straight lines) + ambient aura
-    if (orbState == NovaOrbState.LISTENING || orbState == NovaOrbState.SPEAKING || wordPulse > 0.05f) {
-        val ringBoost = (rms * 0.9f + wordPulse * 0.55f).coerceIn(0.15f, 1.4f)
+    // 1. Voice-distorted concentric circles + ambient aura
+    if (orbState == NovaOrbState.LISTENING || orbState == NovaOrbState.SPEAKING || wordPulse > 0.04f) {
+        val ringBoost = (rms * 0.95f + wordPulse * 0.65f).coerceIn(0.18f, 1.5f)
+        val distortAmp = (0.035f + rms * 0.13f + wordPulse * 0.11f).coerceIn(0.03f, 0.26f)
+        val segments = 64
         for (idx in 0 until 3) {
             val phase = ((drift / (2f * PI.toFloat())) + idx * 0.333f) % 1f
-            val ringR = radius * (1.06f + phase * (0.38f + ringBoost * 0.22f))
-            val ringAlpha = (1f - phase) * (0.34f * ringBoost) * glowFactor
-            drawCircle(
+            val baseRingR = radius * (1.06f + phase * (0.42f + ringBoost * 0.24f))
+            val ringAlpha = (1f - phase) * (0.38f * ringBoost) * glowFactor
+            val ringPath = Path()
+            for (s in 0..segments) {
+                val a = (s.toFloat() / segments) * (2f * PI.toFloat())
+                val wave = sin(a * 4f + drift * (2.6f + idx * 0.6f)) * 0.58f +
+                    cos(a * 7f - drift * 3.4f) * 0.42f
+                val r = baseRingR * (1f + wave * distortAmp * (0.55f + phase * 0.45f))
+                val px = center.x + cos(a) * r
+                val py = center.y + sin(a) * r
+                if (s == 0) ringPath.moveTo(px, py) else ringPath.lineTo(px, py)
+            }
+            ringPath.close()
+            drawPath(
+                path = ringPath,
                 color = if (idx == 0 && wordPulse > 0.2f) white.copy(alpha = ringAlpha) else accent.copy(alpha = ringAlpha),
-                radius = ringR,
-                center = center,
-                style = Stroke(width = (1.5f * (1f - phase) + 0.6f).dp.toPx())
+                style = Stroke(width = (1.6f * (1f - phase) + 0.7f).dp.toPx())
             )
         }
     }
@@ -439,18 +483,18 @@ internal fun DrawScope.drawDimensionalSphere(
     }
 
     clipPath(spherePath) {
-        // 2. Silky Siri-style fluid gradient sphere base (deep obsidian -> rich crimson)
-        val lightOrigin = Offset(center.x - radius * 0.30f, center.y - radius * 0.34f)
+        // 2. Luminous crimson Siri-style sphere base (NO black on the orb)
+        val lightOrigin = Offset(center.x - radius * 0.28f, center.y - radius * 0.30f)
         drawCircle(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0.0f to Color(0xFF3E0A16),
-                    0.48f to Color(0xFF1D040A),
-                    0.82f to Color(0xFF0A0204),
-                    1.0f to Color(0xFF030102)
+                    0.0f to accent,
+                    0.46f to Color(0xFFB3102B),
+                    0.82f to deep,
+                    1.0f to Color(0xFF560715)
                 ),
                 center = lightOrigin,
-                radius = radius * 1.38f
+                radius = radius * 1.35f
             ),
             radius = radius,
             center = center
@@ -575,14 +619,14 @@ internal fun DrawScope.drawDimensionalSphere(
             white = white
         )
 
-        // 6. Clean dark obsidian glass edge vignette & delicate rim highlight (reference style)
+        // 6. Luminous crimson glass rim highlight (no black edge vignette)
         drawCircle(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
                     0.0f to Color.Transparent,
                     0.72f to Color.Transparent,
-                    0.91f to Color(0xFF040102).copy(alpha = 0.55f),
-                    0.985f to white.copy(alpha = 0.22f),
+                    0.90f to accent.copy(alpha = 0.22f),
+                    0.98f to white.copy(alpha = 0.28f),
                     1.0f to Color.Transparent
                 ),
                 center = center,

@@ -177,7 +177,7 @@ fun NovaMemoryScreen(
                     singleLine = true,
                     label = { Text("SEARCH MEMORIES") },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = NovaColors.ElectricBlue,
+                        focusedBorderColor = NovaColors.SignalRed,
                         unfocusedBorderColor = NovaColors.BorderDim,
                         focusedTextColor = NovaColors.White,
                         unfocusedTextColor = NovaColors.White

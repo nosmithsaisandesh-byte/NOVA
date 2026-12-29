@@ -94,18 +94,30 @@ fun NovaVoiceBeam(
                     center = Offset(cx, cy)
                 )
 
-                // Voice-responsive concentric circles (replacing lines)
+                // Voice-responsive distorted concentric circles
                 if (!reducedMotion) {
+                    val distortAmp = (0.04f + smoothLevel * 0.14f + wordPulse * 0.12f).coerceIn(0.03f, 0.28f)
+                    val segments = 64
                     for (i in 0 until 3) {
                         val phase = (ringWave + i * 0.333f) % 1f
                         val ringR = baseR * (0.95f + phase * (0.75f + smoothLevel * 0.45f) + wordPulse * 0.14f)
-                        val ringAlpha = (1f - phase) * (0.42f * smoothLevel + wordPulse * 0.22f).coerceIn(0f, 0.65f)
-                        drawCircle(
+                        val ringAlpha = (1f - phase) * (0.44f * smoothLevel + wordPulse * 0.24f).coerceIn(0f, 0.68f)
+                        val path = androidx.compose.ui.graphics.Path()
+                        for (s in 0..segments) {
+                            val a = (s.toFloat() / segments) * (2f * kotlin.math.PI.toFloat())
+                            val w = kotlin.math.sin(a * 4f + ringWave * 6.283f * (i + 1) * 0.5f) * 0.55f +
+                                kotlin.math.cos(a * 7f - ringWave * 9.42f) * 0.45f
+                            val r = ringR * (1f + w * distortAmp * (0.5f + phase * 0.5f))
+                            val px = cx + kotlin.math.cos(a) * r
+                            val py = cy + kotlin.math.sin(a) * r
+                            if (s == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                        }
+                        path.close()
+                        drawPath(
+                            path = path,
                             color = if (i == 0 && wordPulse > 0.15f) white.copy(alpha = ringAlpha) else primaryColor.copy(alpha = ringAlpha),
-                            radius = ringR,
-                            center = Offset(cx, cy),
                             style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                width = (1.4f + (1f - phase) * 1.4f * smoothLevel).dp.toPx()
+                                width = (1.5f + (1f - phase) * 1.4f * smoothLevel).dp.toPx()
                             )
                         )
                     }

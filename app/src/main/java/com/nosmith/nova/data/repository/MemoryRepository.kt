@@ -137,9 +137,14 @@ class MemoryRepository(private val dao: MemoryDao) {
         (tokenize(subject) + tokenize(content)).distinct().joinToString(",")
 
     private fun tokenize(text: String): List<String> {
-        val stop = setOf("my", "the", "is", "are", "in", "on", "at", "to", "of", "and", "a", "an", "where", "did", "i", "keep")
+        val stop = setOf("my", "the", "is", "are", "in", "on", "at", "to", "of", "and", "a", "an", "where", "did", "i", "keep", "put", "store", "kept")
         return text.lowercase(Locale.ROOT)
             .split(Regex("""[^\p{L}\p{N}]+"""))
             .filter { it.length >= 2 && it !in stop }
+            .flatMap { tok ->
+                if (tok.length > 3 && tok.endsWith("s") && !tok.endsWith("ss")) listOf(tok, tok.dropLast(1))
+                else listOf(tok)
+            }
+            .distinct()
     }
 }
