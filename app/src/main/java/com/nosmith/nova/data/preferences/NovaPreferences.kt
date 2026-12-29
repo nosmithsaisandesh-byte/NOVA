@@ -161,6 +161,11 @@ class NovaPreferences(context: Context) {
     )
     val assistantSetupDismissed: StateFlow<Boolean> = _assistantSetupDismissed.asStateFlow()
 
+    private val _preAlertSeconds = MutableStateFlow(
+        prefs.getInt(KEY_PRE_ALERT_SECONDS, DEFAULT_PRE_ALERT_SECONDS).coerceIn(MIN_PRE_ALERT_SECONDS, MAX_PRE_ALERT_SECONDS)
+    )
+    val preAlertSeconds: StateFlow<Int> = _preAlertSeconds.asStateFlow()
+
     fun isMasterEnabled(): Boolean = _masterEnabled.value
     fun setMasterEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_MASTER_ENABLED, enabled).apply()
@@ -372,6 +377,13 @@ class NovaPreferences(context: Context) {
         _compactVoiceLayout.value = enabled
     }
 
+    fun getPreAlertSeconds(): Int = _preAlertSeconds.value
+    fun setPreAlertSeconds(seconds: Int) {
+        val clamped = seconds.coerceIn(MIN_PRE_ALERT_SECONDS, MAX_PRE_ALERT_SECONDS)
+        prefs.edit().putInt(KEY_PRE_ALERT_SECONDS, clamped).apply()
+        _preAlertSeconds.value = clamped
+    }
+
     fun setAssistantSetupDismissed(dismissed: Boolean) {
         prefs.edit().putBoolean(KEY_ASSISTANT_SETUP_DISMISSED, dismissed).apply()
         _assistantSetupDismissed.value = dismissed
@@ -451,6 +463,7 @@ class NovaPreferences(context: Context) {
         _batteryFriendlyMode.value = false
         _compactVoiceLayout.value = false
         _assistantSetupDismissed.value = false
+        _preAlertSeconds.value = DEFAULT_PRE_ALERT_SECONDS
     }
 
     private fun normalizeWhitespace(input: String): String =
@@ -463,6 +476,9 @@ class NovaPreferences(context: Context) {
 
     companion object {
         const val DEFAULT_REPEAT_INTERVAL_SECONDS = 1
+        const val DEFAULT_PRE_ALERT_SECONDS = 10
+        const val MIN_PRE_ALERT_SECONDS = 3
+        const val MAX_PRE_ALERT_SECONDS = 60
         const val DEFAULT_ASSISTANT_NAME = "NOVA"
         const val DEFAULT_WAKE_PHRASE = "Hey NOVA"
         private const val KEY_MASTER_ENABLED = "master_enabled"
@@ -495,5 +511,6 @@ class NovaPreferences(context: Context) {
         private const val KEY_BATTERY_FRIENDLY = "battery_friendly"
         private const val KEY_COMPACT_VOICE_LAYOUT = "compact_voice_layout"
         private const val KEY_ASSISTANT_SETUP_DISMISSED = "assistant_setup_dismissed"
+        private const val KEY_PRE_ALERT_SECONDS = "pre_alert_seconds"
     }
 }

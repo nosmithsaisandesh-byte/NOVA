@@ -79,6 +79,7 @@ private data class QuickOffsetOption(
 fun NovaCreateScreen(
     onCreateReminder: (String, Long) -> Boolean,
     onCancel: () -> Unit = {},
+    preAlertSeconds: Int = 10,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -371,7 +372,7 @@ fun NovaCreateScreen(
                         )
                     }
 
-                    val preAlertTime = selectedDateTime.minusSeconds(15)
+                    val preAlertTime = selectedDateTime.minusSeconds(preAlertSeconds.toLong())
                         .format(DateTimeFormatter.ofPattern("HH:mm:ss"))
                     val mainTime = selectedDateTime.format(DateTimeFormatter.ofPattern("HH:mm:ss"))
                     Column(

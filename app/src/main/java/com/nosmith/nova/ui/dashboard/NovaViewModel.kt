@@ -73,6 +73,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     val batteryFriendlyMode: StateFlow<Boolean> = preferences.batteryFriendlyMode
     val compactVoiceLayout: StateFlow<Boolean> = preferences.compactVoiceLayout
     val assistantSetupDismissed: StateFlow<Boolean> = preferences.assistantSetupDismissed
+    val preAlertSeconds: StateFlow<Int> = preferences.preAlertSeconds
+    val memories: StateFlow<List<com.nosmith.nova.data.db.MemoryEntity>> = app.memoryRepository.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
     val speechState: StateFlow<SpeechState> = speechEngine.state
 
     private val _isVoiceOverlayVisible = MutableStateFlow(false)
@@ -222,6 +225,17 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         }
         lastTranscript = transcript
         lastTranscriptAt = nowMs
+
+        // Check local Memory NLU first (explicit SAVE / RETRIEVE / UPDATE / DELETE / LIST)
+        val memCmd = com.nosmith.nova.domain.intelligence.NovaMemoryParser.parse(
+            rawInput = transcript,
+            assistantName = preferences.getAssistantName(),
+            wakePhrase = preferences.getWakePhrase()
+        )
+        if (memCmd != null) {
+            handleMemoryVoiceCommand(memCmd)
+            return
+        }
 
         val now = ZonedDateTime.now(ZoneId.systemDefault())
         // Primary on-device ONNX NLU inference (Intent + BIO Slot Tagging)
@@ -724,6 +738,112 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         haptics.pulseButtonPress()
         preferences.resetPersonalisation()
         pushToast("PERSONALISATION RESET TO NOVA DEFAULTS")
+    }
+
+    fun setPreAlertSeconds(seconds: Int) {
+        preferences.setPreAlertSeconds(seconds)
+    }
+
+    fun saveManualMemory(subject: String, content: String) {
+        viewModelScope.launch {
+            val verb = if (subject.trim().endsWith("s") && !subject.trim().endsWith("ss")) "are" else "is"
+            val normContent = com.nosmith.nova.domain.intelligence.NovaMemoryParser.normalizeToUserPerspective(content)
+            val statement = "Your ${subject.trim()} $verb $normContent."
+            app.memoryRepository.saveOrUpdate(subject, normContent, statement)
+            haptics.pulseSuccess()
+            pushToast("SAVED LOCALLY: ${subject.uppercase()}")
+        }
+    }
+
+    fun updateManualMemory(id: Long, subject: String, content: String) {
+        viewModelScope.launch {
+            val verb = if (subject.trim().endsWith("s") && !subject.trim().endsWith("ss")) "are" else "is"
+            val normContent = com.nosmith.nova.domain.intelligence.NovaMemoryParser.normalizeToUserPerspective(content)
+            val statement = "Your ${subject.trim()} $verb $normContent."
+            app.memoryRepository.updateById(id, subject, normContent, statement)
+            haptics.pulseSuccess()
+            pushToast("UPDATED MEMORY: ${subject.uppercase()}")
+        }
+    }
+
+    fun deleteMemory(id: Long) {
+        viewModelScope.launch {
+            if (app.memoryRepository.deleteById(id)) {
+                haptics.pulseButtonPress()
+                pushToast("MEMORY DELETED")
+            }
+        }
+    }
+
+    fun clearAllMemories() {
+        viewModelScope.launch {
+            app.memoryRepository.deleteAll()
+            haptics.pulseButtonPress()
+            pushToast("ALL LOCAL MEMORIES WIPED")
+        }
+    }
+
+    private fun handleMemoryVoiceCommand(cmd: com.nosmith.nova.domain.intelligence.ParsedMemoryCommand) {
+        viewModelScope.launch {
+            when (cmd.intent) {
+                com.nosmith.nova.domain.intelligence.MemoryIntentType.SAVE,
+                com.nosmith.nova.domain.intelligence.MemoryIntentType.UPDATE -> {
+                    val res = app.memoryRepository.saveOrUpdate(
+                        subject = cmd.subject,
+                        content = cmd.content,
+                        fullStatement = cmd.normalizedStatement
+                    )
+                    val msg = if (res is com.nosmith.nova.data.repository.MemorySaveResult.Updated) {
+                        "Updated locally."
+                    } else {
+                        "Saved locally."
+                    }
+                    soundEngine.play(NovaSoundEffect.SUCCESS)
+                    haptics.pulseSuccess()
+                    _voiceClarification.value = "$msg ${cmd.normalizedStatement}"
+                    _pendingVoiceCommand.value = null
+                    _isVoiceConfirmed.value = true
+                    if (preferences.isTtsEnabled()) app.announcer.speakResponse(msg)
+                    pushToast(msg.uppercase())
+                }
+                com.nosmith.nova.domain.intelligence.MemoryIntentType.RETRIEVE -> {
+                    val msg = when (val lookup = app.memoryRepository.retrieve(cmd.subject)) {
+                        is com.nosmith.nova.data.repository.MemoryLookupResult.Found -> lookup.memory.fullStatement
+                        is com.nosmith.nova.data.repository.MemoryLookupResult.Ambiguous ->
+                            "Multiple memories match ${cmd.subject}: ${lookup.candidates.joinToString(", ") { it.subjectDisplay }}. Which one?"
+                        is com.nosmith.nova.data.repository.MemoryLookupResult.NotFound ->
+                            "I don't have a saved memory for ${cmd.subject}."
+                    }
+                    soundEngine.play(NovaSoundEffect.COMMAND_RECOGNIZED)
+                    _voiceClarification.value = msg
+                    _pendingVoiceCommand.value = null
+                    if (preferences.isTtsEnabled()) app.announcer.speakResponse(msg)
+                }
+                com.nosmith.nova.domain.intelligence.MemoryIntentType.DELETE -> {
+                    val deleted = app.memoryRepository.deleteByQuery(cmd.subject)
+                    val msg = if (deleted != null) {
+                        "Deleted memory for ${deleted.subjectDisplay}."
+                    } else {
+                        "No saved memory found for ${cmd.subject}."
+                    }
+                    soundEngine.play(NovaSoundEffect.CANCEL)
+                    _voiceClarification.value = msg
+                    _pendingVoiceCommand.value = null
+                    if (preferences.isTtsEnabled()) app.announcer.speakResponse(msg)
+                }
+                com.nosmith.nova.domain.intelligence.MemoryIntentType.LIST -> {
+                    val all = app.memoryRepository.getAll()
+                    val msg = if (all.isEmpty()) {
+                        "You have no saved memories."
+                    } else {
+                        "I remember ${all.size} items: ${all.take(5).joinToString("; ") { it.fullStatement }}"
+                    }
+                    _voiceClarification.value = msg
+                    _pendingVoiceCommand.value = null
+                    if (preferences.isTtsEnabled()) app.announcer.speakResponse(msg)
+                }
+            }
+        }
     }
 
     fun emergencySilence() {

@@ -23,7 +23,7 @@ class ReminderScheduleCalculatorTest {
 
         val initial = ReminderScheduleCalculator.computeInitialPlan(scheduledMs, nowMs)
         assertEquals(AlarmPhase.PRE_ALERT, initial.phase)
-        assertEquals(scheduledMs - 15_000L, initial.triggerAtMillis)
+        assertEquals(scheduledMs - 10_000L, initial.triggerAtMillis)
 
         val main = ReminderScheduleCalculator.computePlanAfterPreAlert(scheduledMs, initial.triggerAtMillis)
         assertEquals(AlarmPhase.MAIN_ALERT, main.phase)
@@ -44,13 +44,13 @@ class ReminderScheduleCalculatorTest {
             beforeMidnight.toInstant().toEpochMilli()
         )
         assertEquals(AlarmPhase.PRE_ALERT, plan.phase)
-        assertEquals(nextDay740Am.toInstant().toEpochMilli() - 15_000L, plan.triggerAtMillis)
+        assertEquals(nextDay740Am.toInstant().toEpochMilli() - 10_000L, plan.triggerAtMillis)
     }
 
     @Test
     fun `initial plan skips pre-alert if under 15 seconds away and never fires early`() {
         val now = 1_000_000L
-        val due = now + 10_000L
+        val due = now + 5_000L
         val plan = ReminderScheduleCalculator.computeInitialPlan(due, now)
 
         assertEquals(AlarmPhase.MAIN_ALERT, plan.phase)

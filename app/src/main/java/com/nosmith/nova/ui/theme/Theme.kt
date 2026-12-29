@@ -35,7 +35,10 @@ data class NovaPalette(
     val graphite: Color = Color(0xFF171717),
     val white: Color = Color(0xFFF2F2F2),
     val muted: Color = Color(0xFF777777),
-    val borderDim: Color = Color(0xFF292929)
+    val borderDim: Color = Color(0xFF292929),
+    val electricBlue: Color = Color(0xFF1C5FFB),
+    val technicalCyan: Color = Color(0xFF36D9FF),
+    val gunmetal: Color = Color(0xFF22262E)
 )
 
 val LocalNovaPalette = staticCompositionLocalOf { NovaPalette() }
@@ -51,6 +54,9 @@ object NovaColors {
     val White: Color get() = activePalette.white
     val Muted: Color get() = activePalette.muted
     val BorderDim: Color get() = activePalette.borderDim
+    val ElectricBlue: Color get() = activePalette.electricBlue
+    val TechnicalCyan: Color get() = activePalette.technicalCyan
+    val Gunmetal: Color get() = activePalette.gunmetal
 
     fun resolvePalette(
         preset: NovaThemePreset,

@@ -65,13 +65,20 @@ val LocalNovaMotionConfig = compositionLocalOf { NovaMotionConfig() }
  */
 object NovaMotion {
     object Duration {
+        const val STAGGER = 40
+        const val MICRO = 80
         const val INSTANT = 80
-        const val FAST = 150
-        const val STANDARD = 240
-        const val EMPHASIS = 340
+        const val QUICK = 150
+        const val FAST = 250
+        const val STANDARD = 250
+        const val MEDIUM = 350
+        const val EMPHASIS = 350
+        const val SLOW = 400
+        const val VERY_SLOW = 500
     }
 
-    val CyberEase = CubicBezierEasing(0.18f, 0.90f, 0.25f, 1.0f)
+    val EaseSmoothOut = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+    val CyberEase = EaseSmoothOut
 
     fun <T> snappySpring() = spring<T>(
         dampingRatio = 0.76f,

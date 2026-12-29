@@ -63,6 +63,8 @@ class MainActivity : ComponentActivity() {
             val batteryFriendlyMode by viewModel.batteryFriendlyMode.collectAsStateWithLifecycle()
             val compactVoiceLayout by viewModel.compactVoiceLayout.collectAsStateWithLifecycle()
             val assistantSetupDismissed by viewModel.assistantSetupDismissed.collectAsStateWithLifecycle()
+            val preAlertSeconds by viewModel.preAlertSeconds.collectAsStateWithLifecycle()
+            val memories by viewModel.memories.collectAsStateWithLifecycle()
 
             NovaTheme(
                 preset = themePreset,
@@ -210,7 +212,14 @@ class MainActivity : ComponentActivity() {
                         onDismissAssistantSetup = viewModel::dismissAssistantSetup,
                         onSelectHapticPreset = viewModel::setHapticPreset,
                         onSelectSfxPreset = viewModel::setSfxPreset,
-                        onResetPersonalisation = viewModel::resetPersonalisation
+                        onResetPersonalisation = viewModel::resetPersonalisation,
+                        preAlertSeconds = preAlertSeconds,
+                        onSelectPreAlertSeconds = viewModel::setPreAlertSeconds,
+                        memories = memories,
+                        onSaveMemory = viewModel::saveManualMemory,
+                        onUpdateMemory = viewModel::updateManualMemory,
+                        onDeleteMemory = viewModel::deleteMemory,
+                        onClearAllMemories = viewModel::clearAllMemories
                     )
                 }
             }

@@ -51,6 +51,7 @@ import com.nosmith.nova.ui.components.NovaContextMenu
 import com.nosmith.nova.ui.components.NovaCyberSwitch
 import com.nosmith.nova.ui.components.NovaDotMatrixReveal
 import com.nosmith.nova.ui.components.NovaHudFrame
+import com.nosmith.nova.ui.components.NovaMovingDialClock
 import com.nosmith.nova.ui.components.NovaOrbState
 import com.nosmith.nova.ui.components.NovaSectionHeader
 import com.nosmith.nova.ui.components.NovaSheetAction
@@ -156,6 +157,12 @@ fun NovaDashboardScreen(
                                 wakePhrase = wakePhrase
                             )
                         }
+                    }
+                }
+
+                if (activeAlert == null) {
+                    item(key = "moving_dial_clock", contentType = "clock") {
+                        NovaMovingDialClock()
                     }
                 }
 

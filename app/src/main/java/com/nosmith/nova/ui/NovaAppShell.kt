@@ -41,6 +41,8 @@ import com.nosmith.nova.notification.NovaTtsVoiceOption
 import com.nosmith.nova.notification.NovaVoiceAudit
 import com.nosmith.nova.notification.NovaVoiceProfile
 import com.nosmith.nova.ui.components.NovaBootSequence
+import com.nosmith.nova.ui.components.NovaCharacterEyes
+import com.nosmith.nova.ui.components.NovaEyeExpression
 import com.nosmith.nova.ui.components.NovaLogo
 import com.nosmith.nova.ui.components.NovaLogoState
 import com.nosmith.nova.ui.components.NovaMorphingTabBar
@@ -48,11 +50,13 @@ import com.nosmith.nova.ui.components.NovaPixelNetworkBackground
 import com.nosmith.nova.ui.components.NovaStatusTag
 import com.nosmith.nova.ui.components.NovaToastMessage
 import com.nosmith.nova.ui.components.NovaToastStack
+import com.nosmith.nova.ui.components.NovaVoiceBeam
 import com.nosmith.nova.ui.dashboard.NovaDashboardScreen
 import com.nosmith.nova.ui.overlay.FloatingVoiceHud
 import com.nosmith.nova.ui.overlay.SideEntryAlertPopup
 import com.nosmith.nova.ui.screens.NovaCreateScreen
 import com.nosmith.nova.ui.screens.NovaCreatorScreen
+import com.nosmith.nova.ui.screens.NovaMemoryScreen
 import com.nosmith.nova.ui.screens.NovaSettingsScreen
 import com.nosmith.nova.ui.theme.NovaColors
 import com.nosmith.nova.ui.theme.NovaMotion
@@ -164,14 +168,21 @@ fun NovaAppShell(
     onDismissAssistantSetup: () -> Unit = {},
     onSelectHapticPreset: (com.nosmith.nova.domain.model.NovaHapticPreset) -> Unit = {},
     onSelectSfxPreset: (com.nosmith.nova.domain.model.NovaSfxPreset) -> Unit = {},
-    onResetPersonalisation: () -> Unit = {}
+    onResetPersonalisation: () -> Unit = {},
+    preAlertSeconds: Int = 10,
+    onSelectPreAlertSeconds: (Int) -> Unit = {},
+    memories: List<com.nosmith.nova.data.db.MemoryEntity> = emptyList(),
+    onSaveMemory: (String, String) -> Unit = { _, _ -> },
+    onUpdateMemory: (Long, String, String) -> Unit = { _, _, _ -> },
+    onDeleteMemory: (Long) -> Unit = {},
+    onClearAllMemories: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptics = remember(context) {
         (context.applicationContext as? NovaApplication)?.haptics ?: NovaHapticsEngine(context)
     }
 
-    // 0 = HUD (Dashboard), 1 = + ARM (Create), 2 = SYS (Settings), 3 = CREATOR
+    // 0 = HUD (Dashboard), 1 = + ARM (Create), 2 = MEM (Memory), 3 = SYS (Settings)
     var selectedTab by remember { mutableIntStateOf(0) }
     var showCreatorPage by remember { mutableStateOf(false) }
     var showBootSequence by remember { mutableStateOf(true) }
@@ -179,7 +190,7 @@ fun NovaAppShell(
         if (isVoiceOverlayVisible) showBootSequence = false
     }
     var sidePopupDismissedId by remember { mutableIntStateOf(-1) }
-    val tabs = remember { listOf("HUD", "+ ARM", "SYS") }
+    val tabs = remember { listOf("HUD", "+ ARM", "MEM", "SYS") }
     val completedCount = remember(reminders) { reminders.count { it.isCompleted } }
 
     Box(modifier = Modifier.fillMaxSize().background(NovaColors.TrueBlack)) {
@@ -257,11 +268,51 @@ fun NovaAppShell(
                 )
             }
         ) { innerPadding ->
+            val eyeExpression = when {
+                !masterEnabled -> NovaEyeExpression.SLEEPING
+                isVoiceConfirmed -> NovaEyeExpression.SUCCESS
+                speechState is SpeechState.Listening -> NovaEyeExpression.LISTENING
+                speechState is SpeechState.Result -> NovaEyeExpression.THINKING
+                speechState is SpeechState.Error -> NovaEyeExpression.ERROR
+                activeAlert != null -> NovaEyeExpression.SPEAKING
+                else -> NovaEyeExpression.IDLE
+            }
+            val voiceRms = (speechState as? SpeechState.Listening)?.rmsLevel ?: 0f
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Persistent NOVA Companion Eyes Centrepiece + VoiceBeam across all screens
+                    NovaVoiceBeam(
+                        rmsLevel = voiceRms,
+                        listening = speechState is SpeechState.Listening,
+                        processing = speechState is SpeechState.Result,
+                        speaking = activeAlert != null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(NovaColors.TrueBlack.copy(alpha = 0.84f))
+                            .border(1.dp, NovaColors.BorderDim)
+                            .padding(vertical = 8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            NovaCharacterEyes(
+                                expression = eyeExpression,
+                                rmsLevel = voiceRms,
+                                onTap = {
+                                    haptics.pulseButtonPress()
+                                    if (isVoiceOverlayVisible) onDismissVoiceOverlay() else onStartVoice()
+                                }
+                            )
+                        }
+                    }
+
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 if (showCreatorPage) {
                     NovaCreatorScreen(onBack = { showCreatorPage = false })
                 } else {
@@ -325,10 +376,19 @@ fun NovaAppShell(
                                     }
                                     ok
                                 },
-                                onCancel = { selectedTab = 0 }
+                                onCancel = { selectedTab = 0 },
+                                preAlertSeconds = preAlertSeconds
                             )
 
-                            2 -> NovaSettingsScreen(
+                            2 -> NovaMemoryScreen(
+                                memories = memories,
+                                onSaveMemory = onSaveMemory,
+                                onUpdateMemory = onUpdateMemory,
+                                onDeleteMemory = onDeleteMemory,
+                                onClearAll = onClearAllMemories
+                            )
+
+                            3 -> NovaSettingsScreen(
                                 masterEnabled = masterEnabled,
                                 wakeWordEnabled = wakeWordEnabled,
                                 ttsEnabled = ttsEnabled,
@@ -406,11 +466,15 @@ fun NovaAppShell(
                                 onToggleCompactVoiceLayout = onToggleCompactVoiceLayout,
                                 onSelectHapticPreset = onSelectHapticPreset,
                                 onSelectSfxPreset = onSelectSfxPreset,
-                                onResetPersonalisation = onResetPersonalisation
+                                onResetPersonalisation = onResetPersonalisation,
+                                preAlertSeconds = preAlertSeconds,
+                                onSelectPreAlertSeconds = onSelectPreAlertSeconds
                             )
                         }
                         }
                     }
+                }
+                }
                 }
 
                 FloatingVoiceHud(

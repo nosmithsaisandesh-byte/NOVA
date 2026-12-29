@@ -150,6 +150,8 @@ fun NovaSettingsScreen(
     onSelectHapticPreset: (NovaHapticPreset) -> Unit = {},
     onSelectSfxPreset: (NovaSfxPreset) -> Unit = {},
     onResetPersonalisation: () -> Unit = {},
+    preAlertSeconds: Int = 10,
+    onSelectPreAlertSeconds: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -959,6 +961,17 @@ fun NovaSettingsScreen(
                         options = listOf("1S", "2S", "5S", "15S"),
                         selectedIndex = idx,
                         onSelect = { i -> onSelectRepeatInterval(options[i]) },
+                        haptics = haptics
+                    )
+                    Text(
+                        text = "PRE-ALERT WARNING LEAD TIME: ${preAlertSeconds}S (3S–60S, DEFAULT: 10S)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.TechnicalCyan
+                    )
+                    NovaCyberSlider(
+                        value = preAlertSeconds.toFloat(),
+                        valueRange = 3f..60f,
+                        onValueChange = { v -> onSelectPreAlertSeconds(v.toInt().coerceIn(3, 60)) },
                         haptics = haptics
                     )
                     ActionSettingRow(

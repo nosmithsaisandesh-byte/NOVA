@@ -4,6 +4,7 @@ import android.app.Application
 import com.nosmith.nova.audio.NovaSoundEngine
 import com.nosmith.nova.data.db.NovaDatabase
 import com.nosmith.nova.data.preferences.NovaPreferences
+import com.nosmith.nova.data.repository.MemoryRepository
 import com.nosmith.nova.data.repository.ReminderRepository
 import com.nosmith.nova.domain.intelligence.NovaOnnxNluEngine
 import com.nosmith.nova.haptics.NovaHapticsEngine
@@ -29,6 +30,8 @@ class NovaApplication : Application() {
         private set
     lateinit var repository: ReminderRepository
         private set
+    lateinit var memoryRepository: MemoryRepository
+        private set
     val onnxNlu: NovaOnnxNluEngine by lazy { NovaOnnxNluEngine(this) }
 
     override fun onCreate() {
@@ -52,6 +55,7 @@ class NovaApplication : Application() {
             haptics = haptics,
             preferences = preferences
         )
+        memoryRepository = MemoryRepository(database.memoryDao())
     }
 
     override fun onTerminate() {
