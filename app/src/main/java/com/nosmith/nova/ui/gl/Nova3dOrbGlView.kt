@@ -505,56 +505,46 @@ private class Nova3dAssistantOrbRenderer(
         alpha: Float,
         elapsedSec: Float
     ) {
-        val blinkPhase = (elapsedSec % 3.9f)
-        val blinkSquint = if (!reducedMotion && blinkPhase > 3.74f) {
-            val t = (blinkPhase - 3.74f) / 0.16f
-            1f - sin(t * PI.toFloat()) * 0.88f
+        // Smooth cosine blink every ~3.4s
+        val blinkPhase = (elapsedSec % 3.4f)
+        val blinkSquint = if (!reducedMotion && blinkPhase > 3.16f) {
+            val t = (blinkPhase - 3.16f) / 0.24f
+            1f - sin(t * PI.toFloat()) * 0.90f
         } else 1f
-        val lidOpen = if (currentOrbState == NovaOrbState.DISMISS) 0.16f else blinkSquint.coerceIn(0.12f, 1f)
+        val lidOpen = if (currentOrbState == NovaOrbState.DISMISS) 0.14f else blinkSquint.coerceIn(0.10f, 1f)
 
-        val focusFactor = (1f - smoothListening).coerceIn(0f, 1f)
+        // Smooth dynamic looking animation across left/right/up/center
+        val focusFactor = (1f - smoothListening * 0.85f).coerceIn(0.15f, 1f)
+        val lookCycle = elapsedSec * (if (smoothProcessing > 0.4f) 2.8f else 0.75f)
         val trackX = if (reducedMotion) 0f else (
-            if (smoothProcessing > 0.4f) sin(elapsedSec * 4.2f) * 0.022f
-            else sin(elapsedSec * 0.95f) * 0.015f * focusFactor
+            sin(lookCycle) * 0.048f * focusFactor + sin(lookCycle * 2.1f) * 0.014f * focusFactor
         )
         val trackY = if (reducedMotion) 0f else (
-            if (smoothListening > 0.4f) 0.008f
-            else cos(elapsedSec * 1.15f) * 0.010f * focusFactor
+            cos(lookCycle * 0.85f) * 0.026f * focusFactor
         )
 
-        val eyeSpacing = 0.165f * scale
-        val eyeY = 0.015f * scale
-        val chamberZ = 0.425f * scale
-        val pupilZ = 0.495f * scale
-        val pupilScaleY = (0.084f + smoothSpeaking * 0.010f * sin(elapsedSec * 10f)) * lidOpen
+        val eyeSpacing = 0.138f * scale
+        val eyeY = 0.010f * scale
+        val eyeZ = 0.470f * scale
+        val cylW = 0.074f * scale
+        val cylH = (0.152f + smoothSpeaking * 0.014f * sin(elapsedSec * 9f) + smoothListening * 0.012f) * lidOpen * scale
 
         GLES20.glDepthMask(true)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glUniform1i(uModeLoc, 5)
+        GLES20.glUniform3f(uColorLoc, ar, ag, ab)
+        GLES20.glUniform1f(uAlphaLoc, alpha)
 
         for (side in -1..1 step 2) {
-            val ex = side * eyeSpacing
+            val ex = side * eyeSpacing + trackX * scale
+            val ey = eyeY + trackY * scale
+            // Subtle perspective narrowing on the far eye when looking sideways
+            val parallaxW = cylW * (1f - side * (trackX / 0.06f) * 0.10f).coerceIn(0.86f, 1.12f)
 
-            // Recessed optical cylinder housing
-            GLES20.glUniform1i(uModeLoc, 4)
-            GLES20.glUniform3f(uColorLoc, ar, ag, ab)
-            GLES20.glUniform1f(uAlphaLoc, alpha)
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, ex, eyeY, chamberZ)
-            Matrix.rotateM(modelMatrix, 0, side * 14f, 0f, 1f, 0f)
-            Matrix.scaleM(modelMatrix, 0, 0.118f * scale, 0.138f * scale, 0.075f * scale)
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uModelLoc, 1, false, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-            drawMesh(eyeUnitMesh)
-
-            // Glowing optical lens / pupil
-            GLES20.glUniform1i(uModeLoc, 5)
-            GLES20.glUniform3f(uColorLoc, ar, ag, ab)
-            GLES20.glUniform1f(uAlphaLoc, alpha)
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, ex + trackX * scale, eyeY + trackY * scale, pupilZ)
-            Matrix.rotateM(modelMatrix, 0, side * 14f, 0f, 1f, 0f)
-            Matrix.scaleM(modelMatrix, 0, 0.068f * scale, pupilScaleY * scale, 0.036f * scale)
+            Matrix.translateM(modelMatrix, 0, ex, ey, eyeZ)
+            Matrix.rotateM(modelMatrix, 0, side * 10f, 0f, 1f, 0f)
+            Matrix.scaleM(modelMatrix, 0, parallaxW, cylH, 0.042f * scale)
             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
             GLES20.glUniformMatrix4fv(uModelLoc, 1, false, modelMatrix, 0)
             GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
@@ -836,37 +826,28 @@ private class Nova3dAssistantOrbRenderer(
                 } else if (uMode == 3) {
                     // Fine controlled micro-particles
                     gl_FragColor = vec4(mix(uColor, vec3(0.95), 0.25), uAlpha);
-                } else if (uMode == 4) {
-                    // Cylindrical robotic eye optical housing
-                    float rim = pow(1.0 - ndotv, 2.0);
-                    vec3 R = reflect(-L, N);
-                    float spec = pow(max(dot(R, V), 0.0), 64.0);
-                    vec3 housing = vec3(0.025, 0.025, 0.032)
-                        + uColor * (0.20 * rim)
-                        + vec3(0.85, 0.88, 0.92) * (0.42 * spec);
-                    gl_FragColor = vec4(housing, uAlpha);
                 } else if (uMode == 5) {
-                    // Glowing robotic pupil lens
-                    float center = pow(ndotv, 1.3);
+                    // Crisp white 3D cylindrical robotic eye
+                    float edge = pow(ndotv, 0.55);
                     vec3 R = reflect(-L, N);
-                    float spec = pow(max(dot(R, V), 0.0), 40.0);
-                    vec3 pupil = mix(uDeepColor, uColor, 0.65 + 0.35 * center) * (0.95 + uStateBoost * 0.45)
-                        + vec3(1.0, 0.94, 0.95) * (0.48 * spec + 0.28 * pow(ndotv, 5.0));
-                    gl_FragColor = vec4(pupil, uAlpha);
+                    float spec = pow(max(dot(R, V), 0.0), 32.0);
+                    vec3 eyeCol = mix(vec3(0.84, 0.87, 0.92), vec3(1.0, 1.0, 1.0), edge)
+                        + vec3(1.0) * (0.30 * spec);
+                    gl_FragColor = vec4(eyeCol, uAlpha);
                 } else {
-                    // Cyberpunk AI Reactor Core: deep black + layered crimson plasma veins + Fresnel + glass specular
-                    float fresnel = pow(1.0 - ndotv, 2.5);
+                    // Silky Siri-style fluid crimson gradient sphere
+                    float fresnel = pow(1.0 - ndotv, 2.2);
                     vec3 R = reflect(-L, N);
-                    float spec = pow(max(dot(R, V), 0.0), 48.0);
-                    float core = pow(ndotv, 2.2);
-                    float plasmaA = 0.5 + 0.5 * sin(vWorldPos.y * 10.0 + uTime * (1.8 + uRms * 3.5) + vWorldPos.x * 7.0);
-                    float plasmaB = 0.5 + 0.5 * cos(vWorldPos.z * 9.0 - uTime * 1.4 + vWorldPos.y * 6.0);
-                    float veins = pow(plasmaA * plasmaB, 1.5);
-                    vec3 baseCol = vec3(0.012, 0.005, 0.007);
+                    float spec = pow(max(dot(R, V), 0.0), 42.0);
+                    float core = pow(ndotv, 1.6);
+                    float waveA = 0.5 + 0.5 * sin(vWorldPos.y * 3.8 + uTime * (1.4 + uRms * 2.5) + vWorldPos.x * 2.8);
+                    float waveB = 0.5 + 0.5 * cos(vWorldPos.x * 3.2 - uTime * 1.1 + vWorldPos.z * 2.6);
+                    float fluid = waveA * 0.55 + waveB * 0.45;
+                    vec3 baseCol = vec3(0.035, 0.006, 0.012);
                     vec3 col = baseCol
-                        + uDeepColor * (0.45 * core + 0.35 * veins)
-                        + uColor * ((0.55 + uStateBoost * 0.65) * pow(core, 2.4) + 0.40 * veins * (0.6 + uStateBoost * 0.5) + (0.75 + uStateBoost * 0.30) * fresnel)
-                        + vec3(1.0, 0.96, 0.97) * (0.62 * spec);
+                        + uDeepColor * (0.55 * core + 0.40 * fluid)
+                        + uColor * ((0.52 + uStateBoost * 0.55) * fluid * core + (0.68 + uStateBoost * 0.25) * fresnel)
+                        + vec3(1.0, 0.85, 0.88) * (0.45 * spec);
                     gl_FragColor = vec4(col, uAlpha);
                 }
             }

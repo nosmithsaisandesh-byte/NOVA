@@ -161,12 +161,6 @@ fun NovaDashboardScreen(
                     }
                 }
 
-                if (activeAlert == null) {
-                    item(key = "moving_dial_clock", contentType = "clock") {
-                        NovaMovingDialClock()
-                    }
-                }
-
             if (!assistantSetupDismissed && !com.nosmith.nova.assistant.NovaAssistantHelper.isNovaDefaultAssistant(context)) {
                 item(key = "assistant_setup_banner", contentType = "banner") {
                     NovaHudFrame(
