@@ -41,8 +41,6 @@ import com.nosmith.nova.notification.NovaTtsVoiceOption
 import com.nosmith.nova.notification.NovaVoiceAudit
 import com.nosmith.nova.notification.NovaVoiceProfile
 import com.nosmith.nova.ui.components.NovaBootSequence
-import com.nosmith.nova.ui.components.NovaCharacterEyes
-import com.nosmith.nova.ui.components.NovaEyeExpression
 import com.nosmith.nova.ui.components.NovaLogo
 import com.nosmith.nova.ui.components.NovaLogoState
 import com.nosmith.nova.ui.components.NovaMorphingTabBar
@@ -50,7 +48,6 @@ import com.nosmith.nova.ui.components.NovaPixelNetworkBackground
 import com.nosmith.nova.ui.components.NovaStatusTag
 import com.nosmith.nova.ui.components.NovaToastMessage
 import com.nosmith.nova.ui.components.NovaToastStack
-import com.nosmith.nova.ui.components.NovaVoiceBeam
 import com.nosmith.nova.ui.dashboard.NovaDashboardScreen
 import com.nosmith.nova.ui.overlay.FloatingVoiceHud
 import com.nosmith.nova.ui.overlay.SideEntryAlertPopup
@@ -268,51 +265,11 @@ fun NovaAppShell(
                 )
             }
         ) { innerPadding ->
-            val eyeExpression = when {
-                !masterEnabled -> NovaEyeExpression.SLEEPING
-                isVoiceConfirmed -> NovaEyeExpression.SUCCESS
-                speechState is SpeechState.Listening -> NovaEyeExpression.LISTENING
-                speechState is SpeechState.Result -> NovaEyeExpression.THINKING
-                speechState is SpeechState.Error -> NovaEyeExpression.ERROR
-                activeAlert != null -> NovaEyeExpression.SPEAKING
-                else -> NovaEyeExpression.IDLE
-            }
-            val voiceRms = (speechState as? SpeechState.Listening)?.rmsLevel ?: 0f
-
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    // Persistent NOVA Companion Eyes Centrepiece + VoiceBeam across all screens
-                    NovaVoiceBeam(
-                        rmsLevel = voiceRms,
-                        listening = speechState is SpeechState.Listening,
-                        processing = speechState is SpeechState.Result,
-                        speaking = activeAlert != null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(NovaColors.TrueBlack.copy(alpha = 0.84f))
-                            .border(1.dp, NovaColors.BorderDim)
-                            .padding(vertical = 8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            NovaCharacterEyes(
-                                expression = eyeExpression,
-                                rmsLevel = voiceRms,
-                                onTap = {
-                                    haptics.pulseButtonPress()
-                                    if (isVoiceOverlayVisible) onDismissVoiceOverlay() else onStartVoice()
-                                }
-                            )
-                        }
-                    }
-
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 if (showCreatorPage) {
                     NovaCreatorScreen(onBack = { showCreatorPage = false })
                 } else {
@@ -473,8 +430,6 @@ fun NovaAppShell(
                         }
                         }
                     }
-                }
-                }
                 }
 
                 FloatingVoiceHud(

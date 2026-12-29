@@ -90,7 +90,7 @@ fun NovaMemoryScreen(
 
         item {
             NovaHudFrame(
-                borderColor = NovaColors.TechnicalCyan.copy(alpha = 0.6f),
+                borderColor = NovaColors.SignalRed.copy(alpha = 0.7f),
                 containerColor = NovaColors.Graphite,
                 showScanlines = false
             ) {
@@ -101,9 +101,9 @@ fun NovaMemoryScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "STORE NEW FACT OR LOCATION (OFFLINE ONLY)",
+                        text = "STORE NEW FACT OR LOCATION",
                         style = MaterialTheme.typography.labelSmall,
-                        color = NovaColors.TechnicalCyan
+                        color = NovaColors.SignalRed
                     )
                     OutlinedTextField(
                         value = newSubject,
@@ -111,7 +111,7 @@ fun NovaMemoryScreen(
                         singleLine = true,
                         label = { Text("SUBJECT (e.g. socks, passport, keys)") },
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = NovaColors.TechnicalCyan,
+                            focusedBorderColor = NovaColors.SignalRed,
                             unfocusedBorderColor = NovaColors.BorderDim,
                             focusedTextColor = NovaColors.White,
                             unfocusedTextColor = NovaColors.White
@@ -124,7 +124,7 @@ fun NovaMemoryScreen(
                         singleLine = true,
                         label = { Text("LOCATION / DETAIL (e.g. in the third rack)") },
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = NovaColors.TechnicalCyan,
+                            focusedBorderColor = NovaColors.SignalRed,
                             unfocusedBorderColor = NovaColors.BorderDim,
                             focusedTextColor = NovaColors.White,
                             unfocusedTextColor = NovaColors.White
@@ -252,7 +252,7 @@ fun NovaMemoryScreen(
                                 onClick = { editingMemory = item },
                                 modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit memory", tint = NovaColors.TechnicalCyan)
+                                Icon(Icons.Default.Edit, contentDescription = "Edit memory", tint = NovaColors.White)
                             }
                             IconButton(
                                 onClick = { onDeleteMemory(item.id) },

@@ -65,8 +65,8 @@ fun NovaVoiceBeam(
     )
 
     val accent = NovaColors.SignalRed
-    val cyan = NovaColors.TechnicalCyan
-    val blue = NovaColors.ElectricBlue
+    val deep = NovaColors.DeepRed
+    val white = NovaColors.White
 
     Box(modifier = modifier) {
         content()
@@ -81,13 +81,13 @@ fun NovaVoiceBeam(
                 val h = size.height
                 val centerX = if (processing && !reducedMotion) w * (0.15f + 0.70f * sweep) else w * 0.5f
                 val beamRadius = w * (0.28f + 0.24f * smoothLevel)
-                val primaryColor = if (processing) blue else if (speaking) cyan else accent
+                val primaryColor = if (speaking) white.copy(alpha = 0.85f) else accent
 
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
                             primaryColor.copy(alpha = (0.55f * smoothLevel).coerceIn(0f, 0.75f)),
-                            cyan.copy(alpha = (0.22f * smoothLevel).coerceIn(0f, 0.35f)),
+                            deep.copy(alpha = (0.26f * smoothLevel).coerceIn(0f, 0.40f)),
                             Color.Transparent
                         ),
                         center = Offset(centerX, h),
@@ -99,7 +99,7 @@ fun NovaVoiceBeam(
 
                 drawLine(
                     brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, primaryColor, cyan, primaryColor, Color.Transparent)
+                        colors = listOf(Color.Transparent, deep, primaryColor, deep, Color.Transparent)
                     ),
                     start = Offset(0f, h - 1.dp.toPx()),
                     end = Offset(w, h - 1.dp.toPx()),

@@ -60,6 +60,7 @@ import com.nosmith.nova.ui.components.NovaStatusTag
 import com.nosmith.nova.ui.components.NovaSwipeReminderRow
 import com.nosmith.nova.ui.components.NovaTextDecoder
 import com.nosmith.nova.ui.components.NovaTooltip
+import com.nosmith.nova.ui.components.NovaVoiceBeam
 import com.nosmith.nova.ui.components.NovaVoiceOrb
 import com.nosmith.nova.ui.components.novaDragAndLift
 import com.nosmith.nova.ui.components.novaLightSweep
@@ -426,6 +427,13 @@ fun NovaDashboardScreen(
                     else -> if (masterEnabled) "TAP OR HOLD ORB • SAY \"$wakePhrase\"" else "MASTER ENGINE DISARMED"
                 }
 
+                NovaVoiceBeam(
+                    rmsLevel = normalizedRms,
+                    listening = orbState == NovaOrbState.LISTENING,
+                    processing = orbState == NovaOrbState.PROCESSING,
+                    speaking = orbState == NovaOrbState.SPEAKING,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -473,6 +481,7 @@ fun NovaDashboardScreen(
                             active = true
                         )
                     }
+                }
                 }
             }
         }

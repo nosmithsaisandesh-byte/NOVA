@@ -751,7 +751,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
             val statement = "Your ${subject.trim()} $verb $normContent."
             app.memoryRepository.saveOrUpdate(subject, normContent, statement)
             haptics.pulseSuccess()
-            pushToast("SAVED LOCALLY: ${subject.uppercase()}")
+            pushToast("SAVED: ${subject.uppercase()}")
         }
     }
 
@@ -794,9 +794,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                         fullStatement = cmd.normalizedStatement
                     )
                     val msg = if (res is com.nosmith.nova.data.repository.MemorySaveResult.Updated) {
-                        "Updated locally."
+                        "Updated."
                     } else {
-                        "Saved locally."
+                        "Saved."
                     }
                     soundEngine.play(NovaSoundEffect.SUCCESS)
                     haptics.pulseSuccess()
