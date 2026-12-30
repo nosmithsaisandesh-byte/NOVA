@@ -111,9 +111,45 @@ object NovaPersonalityEngine {
 
     fun pickLaunchGreeting(
         now: ZonedDateTime = ZonedDateTime.now(),
-        mode: NovaPersonalityMode = NovaPersonalityMode.CHILL
+        mode: NovaPersonalityMode = NovaPersonalityMode.CHILL,
+        userName: String = ""
     ): String {
+        val cleanName = userName.trim()
         val hour = now.hour
+        if (cleanName.isNotEmpty()) {
+            val namedPool = when (hour) {
+                in 5..11 -> listOf(
+                    "Good morning, $cleanName!",
+                    "Morning, $cleanName! What's the plan today?",
+                    "Hey $cleanName, ready to get things moving?"
+                )
+                in 12..16 -> listOf(
+                    "Hey, $cleanName! How's your day going?",
+                    "Good afternoon, $cleanName! Everything under control?",
+                    "Welcome back, $cleanName. What's the plan?"
+                )
+                in 17..20 -> listOf(
+                    "Evening, $cleanName! Everything sorted?",
+                    "Hey $cleanName, how did today go?",
+                    "Welcome back, $cleanName!"
+                )
+                else -> listOf(
+                    "Still up, $cleanName? What's on your mind?",
+                    "Hey $cleanName, one last thing before you call it a day?",
+                    "Working late, $cleanName?"
+                )
+            }
+            if (mode == NovaPersonalityMode.FOCUSED) {
+                return when (hour) {
+                    in 5..11 -> "Good morning, $cleanName."
+                    in 12..16 -> "Good afternoon, $cleanName."
+                    in 17..20 -> "Good evening, $cleanName."
+                    else -> "Ready when you are, $cleanName."
+                }
+            }
+            return pickNonRepeating("named_greeting_${hour / 4}", namedPool)
+        }
+
         val pool = when (hour) {
             in 5..11 -> morningGreetings
             in 12..16 -> afternoonGreetings

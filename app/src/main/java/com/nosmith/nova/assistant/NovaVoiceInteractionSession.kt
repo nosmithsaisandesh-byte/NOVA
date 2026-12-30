@@ -40,7 +40,7 @@ import com.nosmith.nova.domain.intelligence.VoiceConversationContext
 import com.nosmith.nova.domain.model.ParsedVoiceCommand
 import com.nosmith.nova.ui.components.NovaOrbState
 import com.nosmith.nova.ui.components.NovaVoiceBeam
-import com.nosmith.nova.ui.gl.Nova3dAssistantOrbGlView
+import com.nosmith.nova.ui.components.NovaVoiceOrb
 import com.nosmith.nova.ui.hud.AlertHud
 import com.nosmith.nova.ui.overlay.FloatingVoiceHud
 import com.nosmith.nova.ui.theme.NovaTheme
@@ -397,16 +397,16 @@ class NovaVoiceInteractionSession(context: Context) :
                                     modifier = Modifier.fillMaxWidth(),
                                     contentAlignment = androidx.compose.ui.Alignment.Center
                                 ) {
-                                Nova3dAssistantOrbGlView(
-                                    summonToken = summonToken,
+                                NovaVoiceOrb(
                                     orbState = orbState,
                                     rmsLevel = rmsLevel,
                                     assistantName = assistantName,
-                                    accentArgb = accentArgb,
-                                    deepArgb = deepArgb,
-                                    reducedMotion = reducedMotion,
-                                    wordPulse = wordPulse.value,
-                                    modifier = Modifier.size(184.dp * orbScale.coerceIn(0.80f, 1.25f)),
+                                    size = 196.dp,
+                                    orbStyle = orbStyle,
+                                    orbScale = orbScale,
+                                    glowStrength = orbGlow,
+                                    partialText = partialText,
+                                    playSummonRingsOnMount = true,
                                     onClick = {
                                         if (speechState is SpeechState.Listening) {
                                             speechEngine.stopListening()

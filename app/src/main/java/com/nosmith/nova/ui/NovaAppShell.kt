@@ -168,6 +168,13 @@ fun NovaAppShell(
     onResetPersonalisation: () -> Unit = {},
     preAlertSeconds: Int = 10,
     onSelectPreAlertSeconds: (Int) -> Unit = {},
+    userName: String = "",
+    onUpdateUserName: (String) -> Unit = {},
+    onClearUserName: () -> Unit = {},
+    greetingsEnabled: Boolean = true,
+    onToggleGreetings: (Boolean) -> Unit = {},
+    personalityMode: com.nosmith.nova.domain.intelligence.NovaPersonalityMode = com.nosmith.nova.domain.intelligence.NovaPersonalityMode.CHILL,
+    onSelectPersonalityMode: (com.nosmith.nova.domain.intelligence.NovaPersonalityMode) -> Unit = {},
     memories: List<com.nosmith.nova.data.db.MemoryEntity> = emptyList(),
     archivedMemories: List<com.nosmith.nova.data.db.MemoryEntity> = emptyList(),
     isTtsSpeaking: Boolean = false,
@@ -433,7 +440,14 @@ fun NovaAppShell(
                                 onSelectSfxPreset = onSelectSfxPreset,
                                 onResetPersonalisation = onResetPersonalisation,
                                 preAlertSeconds = preAlertSeconds,
-                                onSelectPreAlertSeconds = onSelectPreAlertSeconds
+                                onSelectPreAlertSeconds = onSelectPreAlertSeconds,
+                                userName = userName,
+                                onUpdateUserName = onUpdateUserName,
+                                onClearUserName = onClearUserName,
+                                greetingsEnabled = greetingsEnabled,
+                                onToggleGreetings = onToggleGreetings,
+                                personalityMode = personalityMode,
+                                onSelectPersonalityMode = onSelectPersonalityMode
                             )
                         }
                         }

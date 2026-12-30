@@ -152,6 +152,13 @@ fun NovaSettingsScreen(
     onResetPersonalisation: () -> Unit = {},
     preAlertSeconds: Int = 10,
     onSelectPreAlertSeconds: (Int) -> Unit = {},
+    userName: String = "",
+    onUpdateUserName: (String) -> Unit = {},
+    onClearUserName: () -> Unit = {},
+    greetingsEnabled: Boolean = true,
+    onToggleGreetings: (Boolean) -> Unit = {},
+    personalityMode: com.nosmith.nova.domain.intelligence.NovaPersonalityMode = com.nosmith.nova.domain.intelligence.NovaPersonalityMode.CHILL,
+    onSelectPersonalityMode: (com.nosmith.nova.domain.intelligence.NovaPersonalityMode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -166,6 +173,111 @@ fun NovaSettingsScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item {
+            NovaSectionHeader(title = "PERSONALIZATION // YOUR NAME", trailing = userName.ifBlank { "UNSET" }.uppercase())
+        }
+
+        item {
+            var draftUserName by remember(userName) { mutableStateOf(userName) }
+            NovaHudFrame(
+                borderColor = NovaColors.SignalRed,
+                containerColor = NovaColors.Graphite,
+                showScanlines = false
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "WHAT SHOULD NOVA CALL YOU?",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
+                    )
+                    OutlinedTextField(
+                        value = draftUserName,
+                        onValueChange = { draftUserName = it },
+                        singleLine = true,
+                        placeholder = { Text("Enter your preferred name", color = NovaColors.Muted) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = NovaColors.SignalRed,
+                            unfocusedBorderColor = NovaColors.BorderDim,
+                            focusedTextColor = NovaColors.White,
+                            unfocusedTextColor = NovaColors.White
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .border(1.dp, NovaColors.SignalRed)
+                                .background(NovaColors.TrueBlack)
+                                .clickable { onUpdateUserName(draftUserName) }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("SAVE NAME", style = MaterialTheme.typography.labelLarge, color = NovaColors.White)
+                        }
+                        if (userName.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .border(1.dp, NovaColors.BorderDim)
+                                    .background(NovaColors.TrueBlack)
+                                    .clickable {
+                                        draftUserName = ""
+                                        onClearUserName()
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("CLEAR", style = MaterialTheme.typography.labelSmall, color = NovaColors.Muted)
+                            }
+                        }
+                    }
+                    SettingSwitchRow(
+                        title = "LAUNCH GREETING",
+                        subtitle = "Greet you once per genuine app launch using local time",
+                        checked = greetingsEnabled,
+                        haptics = haptics,
+                        onCheckedChange = onToggleGreetings
+                    )
+                    Text(
+                        text = "PERSONALITY MODE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.SignalRed
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        com.nosmith.nova.domain.intelligence.NovaPersonalityMode.entries.forEach { mode ->
+                            val selected = personalityMode == mode
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .border(1.dp, if (selected) NovaColors.SignalRed else NovaColors.BorderDim)
+                                    .background(if (selected) NovaColors.DeepRed.copy(alpha = 0.45f) else NovaColors.TrueBlack)
+                                    .clickable { onSelectPersonalityMode(mode) }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = mode.displayName.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) NovaColors.White else NovaColors.Muted
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             NovaSectionHeader(title = "ASSISTANT IDENTITY & WAKE CALL")
         }

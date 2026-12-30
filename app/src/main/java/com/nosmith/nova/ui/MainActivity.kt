@@ -67,6 +67,9 @@ class MainActivity : ComponentActivity() {
             val memories by viewModel.memories.collectAsStateWithLifecycle()
             val archivedMemories by viewModel.archivedMemories.collectAsStateWithLifecycle()
             val isTtsSpeaking by viewModel.isTtsSpeaking.collectAsStateWithLifecycle()
+            val userName by viewModel.userName.collectAsStateWithLifecycle()
+            val greetingsEnabled by viewModel.greetingsEnabled.collectAsStateWithLifecycle()
+            val personalityMode by viewModel.personalityMode.collectAsStateWithLifecycle()
 
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 kotlinx.coroutines.delay(1400L)
@@ -222,6 +225,13 @@ class MainActivity : ComponentActivity() {
                         onResetPersonalisation = viewModel::resetPersonalisation,
                         preAlertSeconds = preAlertSeconds,
                         onSelectPreAlertSeconds = viewModel::setPreAlertSeconds,
+                        userName = userName,
+                        onUpdateUserName = viewModel::setUserName,
+                        onClearUserName = viewModel::clearUserName,
+                        greetingsEnabled = greetingsEnabled,
+                        onToggleGreetings = viewModel::setGreetingsEnabled,
+                        personalityMode = personalityMode,
+                        onSelectPersonalityMode = viewModel::setPersonalityMode,
                         memories = memories,
                         archivedMemories = archivedMemories,
                         isTtsSpeaking = isTtsSpeaking,

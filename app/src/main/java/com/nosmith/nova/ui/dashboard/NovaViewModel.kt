@@ -76,6 +76,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     val preAlertSeconds: StateFlow<Int> = preferences.preAlertSeconds
     val greetingsEnabled: StateFlow<Boolean> = preferences.greetingsEnabled
     val personalityMode: StateFlow<com.nosmith.nova.domain.intelligence.NovaPersonalityMode> = preferences.personalityMode
+    val userName: StateFlow<String> = preferences.userName
     val isTtsSpeaking: StateFlow<Boolean> = app.announcer.isSpeakingFlow
     val memories: StateFlow<List<com.nosmith.nova.data.db.MemoryEntity>> = app.memoryRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
@@ -185,7 +186,8 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         app.hasGreetedThisLaunch = true
         val greeting = com.nosmith.nova.domain.intelligence.NovaPersonalityEngine.pickLaunchGreeting(
             now = ZonedDateTime.now(ZoneId.systemDefault()),
-            mode = preferences.getPersonalityMode()
+            mode = preferences.getPersonalityMode(),
+            userName = preferences.getUserName()
         )
         pushToast(greeting.uppercase())
         if (preferences.isTtsEnabled()) {
@@ -779,6 +781,33 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         haptics.pulseButtonPress()
         preferences.resetPersonalisation()
         pushToast("PERSONALISATION RESET TO NOVA DEFAULTS")
+    }
+
+    fun setUserName(name: String) {
+        if (preferences.setUserName(name)) {
+            haptics.pulseSuccess()
+            pushToast("PREFERRED NAME SAVED: ${name.trim().uppercase()}")
+        } else {
+            haptics.pulseError()
+            pushToast("ENTER A VALID NAME", isError = true)
+        }
+    }
+
+    fun clearUserName() {
+        preferences.clearUserName()
+        haptics.pulseButtonPress()
+        pushToast("PREFERRED NAME CLEARED")
+    }
+
+    fun setGreetingsEnabled(enabled: Boolean) {
+        preferences.setGreetingsEnabled(enabled)
+        haptics.pulseSwitchOn()
+    }
+
+    fun setPersonalityMode(mode: com.nosmith.nova.domain.intelligence.NovaPersonalityMode) {
+        preferences.setPersonalityMode(mode)
+        haptics.pulseButtonPress()
+        pushToast("PERSONALITY: ${mode.displayName.uppercase()}")
     }
 
     fun setPreAlertSeconds(seconds: Int) {

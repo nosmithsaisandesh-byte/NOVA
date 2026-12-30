@@ -178,6 +178,25 @@ class NovaPreferences(context: Context) {
     )
     val personalityMode: StateFlow<com.nosmith.nova.domain.intelligence.NovaPersonalityMode> = _personalityMode.asStateFlow()
 
+    private val _userName = MutableStateFlow(
+        prefs.getString(KEY_USER_NAME, "")?.trim().orEmpty()
+    )
+    val userName: StateFlow<String> = _userName.asStateFlow()
+
+    fun getUserName(): String = _userName.value
+    fun setUserName(raw: String): Boolean {
+        val clean = raw.trim().take(32)
+        if (clean.isEmpty()) return false
+        prefs.edit().putString(KEY_USER_NAME, clean).apply()
+        _userName.value = clean
+        return true
+    }
+
+    fun clearUserName() {
+        prefs.edit().remove(KEY_USER_NAME).apply()
+        _userName.value = ""
+    }
+
     fun isGreetingsEnabled(): Boolean = _greetingsEnabled.value
     fun setGreetingsEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_GREETINGS_ENABLED, enabled).apply()
@@ -538,5 +557,6 @@ class NovaPreferences(context: Context) {
         private const val KEY_PRE_ALERT_SECONDS = "pre_alert_seconds"
         private const val KEY_GREETINGS_ENABLED = "greetings_enabled"
         private const val KEY_PERSONALITY_MODE = "personality_mode"
+        private const val KEY_USER_NAME = "user_preferred_name"
     }
 }

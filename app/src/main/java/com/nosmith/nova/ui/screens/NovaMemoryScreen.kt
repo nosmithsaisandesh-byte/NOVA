@@ -434,81 +434,164 @@ fun NovaMemoryScreen(
         }
     }
 
-    // Detail Modal when tapping any card
+    // Smooth in-place expanded detail card (preserves the card's visual identity)
     val detail = selectedDetail
-    if (detail != null) {
-        val related = remember(memories, detail) {
-            memories.filter { it.id != detail.id && it.category == detail.category }.take(3)
-        }
-        AlertDialog(
-            onDismissRequest = { selectedDetail = null },
-            containerColor = NovaColors.Graphite,
-            titleContentColor = NovaColors.White,
-            textContentColor = NovaColors.White,
-            title = {
-                Text("${detail.subjectDisplay.uppercase()} LOCATION", style = MaterialTheme.typography.titleMedium)
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(detail.fullStatement, style = MaterialTheme.typography.bodyLarge, color = NovaColors.White)
-                    Text("CATEGORY: ${detail.category}", style = MaterialTheme.typography.labelSmall, color = NovaColors.SignalRed)
-                    Text(
-                        "CREATED: ${dateFormatter.format(Instant.ofEpochMilli(detail.createdAtMillis))}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NovaColors.Muted
-                    )
-                    Text(
-                        "UPDATED: ${dateFormatter.format(Instant.ofEpochMilli(detail.updatedAtMillis))}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NovaColors.Muted
-                    )
-                    if (related.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text("RELATED MEMORIES", style = MaterialTheme.typography.labelSmall, color = NovaColors.SignalRed)
-                        related.forEach { rel ->
+    AnimatedVisibility(
+        visible = detail != null,
+        enter = fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.92f),
+        exit = fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.92f)
+    ) {
+        if (detail != null) {
+            val related = remember(memories, detail) {
+                memories.filter { it.id != detail.id && it.category == detail.category }.take(3)
+            }
+            val shape = RoundedCornerShape(22.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(NovaColors.TrueBlack.copy(alpha = 0.86f))
+                    .clickable(onClick = { selectedDetail = null })
+                    .padding(18.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .border(1.5.dp, NovaColors.SignalRed, shape)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(NovaColors.DeepRed, NovaColors.GradientEnd, NovaColors.Graphite)
+                            )
+                        )
+                        .clickable(enabled = false, onClick = {})
+                        .padding(20.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = "• ${rel.subjectDisplay}: ${rel.content}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = NovaColors.Muted
+                                text = "${detail.subjectDisplay.uppercase()} LOCATION",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = NovaColors.White,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .border(1.dp, NovaColors.SignalRed, RoundedCornerShape(6.dp))
+                                    .background(NovaColors.TrueBlack.copy(alpha = 0.6f))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(detail.category, style = MaterialTheme.typography.labelSmall, color = NovaColors.White)
+                            }
+                        }
+
+                        Text(
+                            text = detail.fullStatement,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = NovaColors.White
+                        )
+
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "CREATED: ${dateFormatter.format(Instant.ofEpochMilli(detail.createdAtMillis))}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NovaColors.White.copy(alpha = 0.72f)
+                            )
+                            Text(
+                                "UPDATED: ${dateFormatter.format(Instant.ofEpochMilli(detail.updatedAtMillis))}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NovaColors.White.copy(alpha = 0.72f)
                             )
                         }
-                    }
-                }
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(onClick = {
-                        editingMemory = detail
-                        editSubject = detail.subjectDisplay
-                        editContent = detail.content
-                        editCategory = detail.category
-                        selectedDetail = null
-                    }) {
-                        Text("EDIT", color = NovaColors.White)
-                    }
-                    TextButton(onClick = {
-                        if (detail.isArchived) onRestoreMemory(detail.id) else {
-                            lastArchived = detail
-                            onArchiveMemory(detail.id)
+
+                        if (related.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("RELATED MEMORIES", style = MaterialTheme.typography.labelSmall, color = NovaColors.AccentGlow)
+                                related.forEach { rel ->
+                                    Text(
+                                        text = "• ${rel.subjectDisplay}: ${rel.content}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = NovaColors.White.copy(alpha = 0.80f)
+                                    )
+                                }
+                            }
                         }
-                        selectedDetail = null
-                    }) {
-                        Text(if (detail.isArchived) "RESTORE" else "ARCHIVE", color = NovaColors.SignalRed)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, NovaColors.White.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        editingMemory = detail
+                                        editSubject = detail.subjectDisplay
+                                        editContent = detail.content
+                                        editCategory = detail.category
+                                        selectedDetail = null
+                                    }
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("EDIT", style = MaterialTheme.typography.labelSmall, color = NovaColors.White)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, NovaColors.SignalRed, RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        if (detail.isArchived) onRestoreMemory(detail.id) else {
+                                            lastArchived = detail
+                                            onArchiveMemory(detail.id)
+                                        }
+                                        selectedDetail = null
+                                    }
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(if (detail.isArchived) "RESTORE" else "ARCHIVE", style = MaterialTheme.typography.labelSmall, color = NovaColors.White)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .border(1.dp, NovaColors.BorderDim, RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        onDeleteMemory(detail.id)
+                                        selectedDetail = null
+                                    }
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("DELETE", style = MaterialTheme.typography.labelSmall, color = NovaColors.Muted)
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(NovaColors.TrueBlack.copy(alpha = 0.65f))
+                                .clickable { selectedDetail = null }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("RETURN TO STACK", style = MaterialTheme.typography.labelLarge, color = NovaColors.White)
+                        }
                     }
-                    TextButton(onClick = {
-                        onDeleteMemory(detail.id)
-                        selectedDetail = null
-                    }) {
-                        Text("DELETE", color = NovaColors.Muted)
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { selectedDetail = null }) {
-                    Text("CLOSE", color = NovaColors.Muted)
                 }
             }
-        )
+        }
     }
 
     // Edit Dialog
@@ -835,6 +918,11 @@ private fun FintechCyberMemoryCard(
                     text = "CREATED: $dateText",
                     style = MaterialTheme.typography.labelSmall,
                     color = NovaColors.White.copy(alpha = 0.72f)
+                )
+                Text(
+                    text = "TAP FOR DETAILS ↗",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NovaColors.White.copy(alpha = 0.88f)
                 )
             }
         }
