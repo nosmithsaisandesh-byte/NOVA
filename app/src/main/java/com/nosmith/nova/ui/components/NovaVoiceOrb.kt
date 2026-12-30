@@ -359,7 +359,12 @@ fun NovaVoiceOrb(
         NovaOrbState.DISMISS -> "Dismissing $assistantName"
     }
 
-    val effectiveSize = size * orbScale.coerceIn(0.80f, 1.25f)
+    val animatedOrbScale by animateFloatAsState(
+        targetValue = orbScale.coerceIn(0.65f, 1.45f),
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 220f),
+        label = "orb_user_scale"
+    )
+    val effectiveSize = size * animatedOrbScale
 
     Box(
         modifier = modifier
@@ -605,6 +610,22 @@ internal fun DrawScope.drawDimensionalSphere(
     val accentGlow = NovaColors.AccentGlow
 
     clipPath(spherePath) {
+        if (orbStyle == NovaOrbStyle.CYBERPUNK) {
+            // 16-bit pixelated grid forming a glowing circle (zero black borders)
+            drawCyberpunkPixelGridCircle(
+                center = center,
+                radius = radius,
+                drift = drift,
+                rms = rms,
+                wordPulse = wordPulse,
+                accent = accent,
+                accentMid = accentMid,
+                accentSecondary = accentSecondary,
+                accentGlow = accentGlow,
+                deep = deep,
+                white = white
+            )
+        } else {
         // 2. Theme-consistent luminous Siri-style sphere base (ZERO hardcoded red, ZERO black)
         val lightOrigin = Offset(center.x - radius * 0.28f, center.y - radius * 0.30f)
         drawCircle(
@@ -818,7 +839,7 @@ internal fun DrawScope.drawDimensionalSphere(
         }
 
         // Layer 6: Subtle Holographic Scanlines inside the orb
-        if (orbStyle == NovaOrbStyle.CYBERPUNK || orbStyle == NovaOrbStyle.HOLOGRAPHIC || orbState == NovaOrbState.PROCESSING) {
+        if (orbStyle == NovaOrbStyle.HOLOGRAPHIC || orbState == NovaOrbState.PROCESSING) {
             drawHolographicScanlines(
                 center = center,
                 radius = radius,
@@ -826,6 +847,7 @@ internal fun DrawScope.drawDimensionalSphere(
                 white = white
             )
         }
+        } // end non-CYBERPUNK vs CYBERPUNK 16-bit grid
 
         // Layer 2: Two crisp WHITE cylindrical robotic eyes with directional motion blur & happy smile
         val faceBounceY = -radius * 0.06f * smileMorph
@@ -984,22 +1006,27 @@ private fun DrawScope.drawEmbeddedOrbEyes(
         )
 
         if (smileMorph > 0.20f || orbState == NovaOrbState.SUCCESS) {
-            // Smooth morph into happy curved 2D smiling eyelid arches
+            // Smooth morph into FILLED happy 2D curved semi-circle smiling eyes
             val m = smileMorph.coerceIn(0.25f, 1f)
-            val archW = cylW * (1.75f + 0.30f * m)
-            val archH = cylW * (1.45f * m)
+            val archW = cylW * (1.85f + 0.30f * m)
+            val archH = cylW * (1.55f * m)
             val archPath = Path().apply {
-                moveTo(eyeCenter.x - archW * 0.5f, eyeCenter.y + archH * 0.26f)
+                moveTo(eyeCenter.x - archW * 0.5f, eyeCenter.y + archH * 0.28f)
                 cubicTo(
-                    eyeCenter.x - archW * 0.28f, eyeCenter.y - archH * 0.62f,
-                    eyeCenter.x + archW * 0.28f, eyeCenter.y - archH * 0.62f,
-                    eyeCenter.x + archW * 0.5f, eyeCenter.y + archH * 0.26f
+                    eyeCenter.x - archW * 0.26f, eyeCenter.y - archH * 0.68f,
+                    eyeCenter.x + archW * 0.26f, eyeCenter.y - archH * 0.68f,
+                    eyeCenter.x + archW * 0.5f, eyeCenter.y + archH * 0.28f
                 )
+                cubicTo(
+                    eyeCenter.x + archW * 0.24f, eyeCenter.y + archH * 0.08f,
+                    eyeCenter.x - archW * 0.24f, eyeCenter.y + archH * 0.08f,
+                    eyeCenter.x - archW * 0.5f, eyeCenter.y + archH * 0.28f
+                )
+                close()
             }
             drawPath(
                 path = archPath,
-                color = Color.White,
-                style = Stroke(width = cylW * 0.42f, cap = StrokeCap.Round)
+                color = Color.White
             )
         } else {
             // Genuine 5-sample directional motion blur on fast gaze saccades OR rapid blinks
@@ -1052,6 +1079,55 @@ private fun DrawScope.drawEmbeddedOrbEyes(
             }
         }
     }
+
+private fun DrawScope.drawCyberpunkPixelGridCircle(
+    center: Offset,
+    radius: Float,
+    drift: Float,
+    rms: Float,
+    wordPulse: Float,
+    accent: Color,
+    accentMid: Color,
+    accentSecondary: Color,
+    accentGlow: Color,
+    deep: Color,
+    white: Color
+) {
+    val gridN = 18
+    val step = (radius * 2f) / gridN
+    val gap = 1.4.dp.toPx()
+    val cellSize = (step - gap).coerceAtLeast(2f)
+    val startX = center.x - radius
+    val startY = center.y - radius
+
+    for (gy in 0 until gridN) {
+        for (gx in 0 until gridN) {
+            val cx = startX + (gx + 0.5f) * step
+            val cy = startY + (gy + 0.5f) * step
+            val dx = cx - center.x
+            val dy = cy - center.y
+            val dist = kotlin.math.hypot(dx, dy)
+            if (dist <= radius * 0.98f) {
+                val normDist = (dist / radius).coerceIn(0f, 1f)
+                val wave = 0.5f + 0.5f * sin(gx * 0.55f + drift * 2.4f + cos(gy * 0.55f - drift * 1.8f))
+                val energy = (1f - normDist * 0.55f + wave * 0.25f + rms * 0.25f + wordPulse * 0.20f).coerceIn(0f, 1.3f)
+                val pixelCol = when {
+                    dx < -radius * 0.28f && dy < -radius * 0.28f && energy > 0.92f -> white.copy(alpha = 0.72f)
+                    energy > 0.96f -> accentGlow
+                    energy > 0.76f -> accentSecondary
+                    energy > 0.56f -> accent
+                    energy > 0.36f -> accentMid
+                    else -> deep
+                }
+                drawRect(
+                    color = pixelCol.copy(alpha = (0.78f + wave * 0.22f).coerceIn(0.68f, 1f)),
+                    topLeft = Offset(cx - cellSize / 2f, cy - cellSize / 2f),
+                    size = Size(cellSize, cellSize)
+                )
+            }
+        }
+    }
+}
 
 private fun DrawScope.drawLowPolyCircularStructure(
     center: Offset,

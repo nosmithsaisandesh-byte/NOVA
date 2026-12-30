@@ -516,14 +516,38 @@ fun NovaSettingsScreen(
                         haptics = haptics
                     )
 
-                    Text(
-                        text = "ORB SIZE: ${(orbScale * 100).toInt()}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NovaColors.Muted
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "ORB SIZE: ${(orbScale * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NovaColors.Muted
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("-" to -0.10f, "100%" to 0f, "+" to 0.10f).forEach { (lbl, delta) ->
+                                Box(
+                                    modifier = Modifier
+                                        .border(1.dp, NovaColors.BorderDim)
+                                        .background(NovaColors.TrueBlack)
+                                        .clickable {
+                                            haptics.pulseTick()
+                                            val next = if (delta == 0f) 1.0f else (orbScale + delta).coerceIn(0.65f, 1.45f)
+                                            onSelectOrbScale(next)
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(lbl, style = MaterialTheme.typography.labelSmall, color = NovaColors.White)
+                                }
+                            }
+                        }
+                    }
                     NovaCyberSlider(
                         value = orbScale,
-                        valueRange = 0.80f..1.25f,
+                        valueRange = 0.65f..1.45f,
+                        steps = 0,
                         onValueChange = onSelectOrbScale,
                         haptics = haptics
                     )

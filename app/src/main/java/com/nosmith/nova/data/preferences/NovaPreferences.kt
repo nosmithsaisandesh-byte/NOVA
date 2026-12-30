@@ -117,7 +117,7 @@ class NovaPreferences(context: Context) {
     val orbStyle: StateFlow<NovaOrbStyle> = _orbStyle.asStateFlow()
 
     private val _orbScale = MutableStateFlow(
-        prefs.getFloat(KEY_ORB_SCALE, 1.0f).coerceIn(0.80f, 1.25f)
+        prefs.getFloat(KEY_ORB_SCALE, 1.0f).coerceIn(0.65f, 1.45f)
     )
     val orbScale: StateFlow<Float> = _orbScale.asStateFlow()
 
@@ -379,7 +379,7 @@ class NovaPreferences(context: Context) {
     }
 
     fun setOrbScale(scale: Float) {
-        val clamped = scale.coerceIn(0.80f, 1.25f)
+        val clamped = scale.coerceIn(0.65f, 1.45f)
         prefs.edit().putFloat(KEY_ORB_SCALE, clamped).apply()
         _orbScale.value = clamped
     }

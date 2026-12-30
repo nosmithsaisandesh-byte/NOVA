@@ -725,89 +725,115 @@ private fun MemoryCardStack(
             visibleCards.reversed().forEachIndexed { revIdx, card ->
                 val depth = (visibleCards.size - 1) - revIdx
                 val isTop = depth == 0
-                val stackScale = 1f - depth * 0.045f
-                val stackOffsetY = (depth * 14).dp
+                androidx.compose.runtime.key(card.id) {
+                    val stackScale by animateFloatAsState(
+                        targetValue = 1f - depth * 0.045f,
+                        animationSpec = spring(dampingRatio = 0.74f, stiffness = 260f),
+                        label = "stack_scale_${card.id}"
+                    )
+                    val stackOffsetY by androidx.compose.animation.core.animateDpAsState(
+                        targetValue = (depth * 14).dp,
+                        animationSpec = spring(dampingRatio = 0.74f, stiffness = 260f),
+                        label = "stack_offset_${card.id}"
+                    )
+                    val stackAlpha by animateFloatAsState(
+                        targetValue = if (isTop) {
+                            (1f - kotlin.math.abs(dragX.value) / 900f).coerceIn(0.15f, 1f)
+                        } else {
+                            1f - depth * 0.16f
+                        },
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 280f),
+                        label = "stack_alpha_${card.id}"
+                    )
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(198.dp)
-                        .offset(y = stackOffsetY)
-                        .then(
-                            if (isTop) {
-                                Modifier
-                                    .offset { IntOffset(dragX.value.roundToInt(), dragY.value.roundToInt()) }
-                                    .graphicsLayer {
-                                        scaleX = stackScale * holdScale
-                                        scaleY = stackScale * holdScale
-                                        rotationZ = if (reducedMotion) 0f else (dragX.value / 28f).coerceIn(-14f, 14f)
-                                    }
-                                    .pointerInput(card.id) {
-                                        detectTapGestures(
-                                            onPress = {
-                                                isHolding = true
-                                                tryAwaitRelease()
-                                                isHolding = false
-                                            },
-                                            onTap = { onTapCard(card) }
-                                        )
-                                    }
-                                    .pointerInput(card.id) {
-                                        detectDragGestures(
-                                            onDragStart = { isHolding = true },
-                                            onDragEnd = {
-                                                isHolding = false
-                                                scope.launch {
-                                                    when {
-                                                        dragX.value < -210f -> {
-                                                            dragX.animateTo(-900f, spring())
-                                                            onSwipeLeftArchive(card)
-                                                            dragX.snapTo(0f)
-                                                            dragY.snapTo(0f)
-                                                        }
-                                                        dragX.value > 210f -> {
-                                                            dragX.animateTo(900f, spring())
-                                                            onSwipeRightNext()
-                                                            dragX.snapTo(0f)
-                                                            dragY.snapTo(0f)
-                                                        }
-                                                        else -> {
-                                                            dragX.animateTo(0f, spring(dampingRatio = 0.65f, stiffness = 320f))
-                                                            dragY.animateTo(0f, spring(dampingRatio = 0.65f, stiffness = 320f))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(198.dp)
+                            .offset(y = stackOffsetY)
+                            .then(
+                                if (isTop) {
+                                    Modifier
+                                        .offset { IntOffset(dragX.value.roundToInt(), dragY.value.roundToInt()) }
+                                        .graphicsLayer {
+                                            scaleX = stackScale * holdScale
+                                            scaleY = stackScale * holdScale
+                                            alpha = stackAlpha
+                                            rotationZ = if (reducedMotion) 0f else (dragX.value / 26f).coerceIn(-16f, 16f)
+                                        }
+                                        .pointerInput(card.id) {
+                                            detectTapGestures(
+                                                onPress = {
+                                                    isHolding = true
+                                                    tryAwaitRelease()
+                                                    isHolding = false
+                                                },
+                                                onTap = { onTapCard(card) }
+                                            )
+                                        }
+                                        .pointerInput(card.id) {
+                                            detectDragGestures(
+                                                onDragStart = { isHolding = true },
+                                                onDragEnd = {
+                                                    isHolding = false
+                                                    scope.launch {
+                                                        when {
+                                                            dragX.value < -200f -> {
+                                                                dragX.animateTo(
+                                                                    -950f,
+                                                                    androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                                                                )
+                                                                onSwipeLeftArchive(card)
+                                                                dragX.snapTo(0f)
+                                                                dragY.snapTo(0f)
+                                                            }
+                                                            dragX.value > 200f -> {
+                                                                dragX.animateTo(
+                                                                    950f,
+                                                                    androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                                                                )
+                                                                onSwipeRightNext()
+                                                                dragX.snapTo(0f)
+                                                                dragY.snapTo(0f)
+                                                            }
+                                                            else -> {
+                                                                dragX.animateTo(0f, spring(dampingRatio = 0.65f, stiffness = 320f))
+                                                                dragY.animateTo(0f, spring(dampingRatio = 0.65f, stiffness = 320f))
+                                                            }
                                                         }
                                                     }
+                                                },
+                                                onDragCancel = {
+                                                    isHolding = false
+                                                    scope.launch {
+                                                        dragX.animateTo(0f, spring())
+                                                        dragY.animateTo(0f, spring())
+                                                    }
+                                                },
+                                                onDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    scope.launch {
+                                                        dragX.snapTo(dragX.value + dragAmount.x)
+                                                        dragY.snapTo((dragY.value + dragAmount.y * 0.35f).coerceIn(-60f, 60f))
+                                                    }
                                                 }
-                                            },
-                                            onDragCancel = {
-                                                isHolding = false
-                                                scope.launch {
-                                                    dragX.animateTo(0f, spring())
-                                                    dragY.animateTo(0f, spring())
-                                                }
-                                            },
-                                            onDrag = { change, dragAmount ->
-                                                change.consume()
-                                                scope.launch {
-                                                    dragX.snapTo(dragX.value + dragAmount.x)
-                                                    dragY.snapTo((dragY.value + dragAmount.y * 0.35f).coerceIn(-60f, 60f))
-                                                }
-                                            }
-                                        )
+                                            )
+                                        }
+                                } else {
+                                    Modifier.graphicsLayer {
+                                        scaleX = stackScale
+                                        scaleY = stackScale
+                                        alpha = stackAlpha
                                     }
-                            } else {
-                                Modifier.graphicsLayer {
-                                    scaleX = stackScale
-                                    scaleY = stackScale
-                                    alpha = 1f - depth * 0.16f
                                 }
-                            }
+                            )
+                    ) {
+                        FintechCyberMemoryCard(
+                            memory = card,
+                            dateText = dateFormatter.format(Instant.ofEpochMilli(card.createdAtMillis)),
+                            isElevated = isTop && isHolding
                         )
-                ) {
-                    FintechCyberMemoryCard(
-                        memory = card,
-                        dateText = dateFormatter.format(Instant.ofEpochMilli(card.createdAtMillis)),
-                        isElevated = isTop && isHolding
-                    )
+                    }
                 }
             }
         }
