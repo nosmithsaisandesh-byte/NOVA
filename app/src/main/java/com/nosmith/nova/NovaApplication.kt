@@ -34,6 +34,9 @@ class NovaApplication : Application() {
         private set
     val onnxNlu: NovaOnnxNluEngine by lazy { NovaOnnxNluEngine(this) }
 
+    @Volatile
+    var hasGreetedThisLaunch: Boolean = false
+
     override fun onCreate() {
         super.onCreate()
         database = NovaDatabase.getInstance(this)

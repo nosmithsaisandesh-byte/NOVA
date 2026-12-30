@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -57,6 +60,9 @@ class NovaSpeechEngine(private val context: Context) {
 
     private var activeLanguageTag: String? = null
     private var activeBiasingStrings: List<String> = emptyList()
+    private val audioManager = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    private var focusRequest: AudioFocusRequest? = null
+    private var recoveryAttemptsForSession = 0
 
     fun startListening(
         languageTag: String? = activeLanguageTag,
@@ -75,13 +81,54 @@ class NovaSpeechEngine(private val context: Context) {
             return
         }
         if (!isSessionActive.compareAndSet(false, true)) return
+        recoveryAttemptsForSession = 0
         val sessionId = sessionSeq.incrementAndGet()
+        requestVoiceAudioFocus()
         startSession(
             sessionId = sessionId,
             allowOnDevice = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
             languageTag = languageTag,
             biasingStrings = biasingStrings
         )
+    }
+
+    private fun requestVoiceAudioFocus() {
+        val am = audioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val req = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setAcceptsDelayedFocusGain(false)
+                .setOnAudioFocusChangeListener { change ->
+                    if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                        if (isSessionActive.get()) {
+                            stopListening()
+                        }
+                    }
+                }
+                .build()
+                .also { focusRequest = it }
+            runCatching { am.requestAudioFocus(req) }
+        } else {
+            @Suppress("DEPRECATION")
+            runCatching {
+                am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+            }
+        }
+    }
+
+    private fun abandonVoiceAudioFocus() {
+        val am = audioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            focusRequest?.let { runCatching { am.abandonAudioFocusRequest(it) } }
+        } else {
+            @Suppress("DEPRECATION")
+            runCatching { am.abandonAudioFocus(null) }
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
@@ -164,7 +211,28 @@ class NovaSpeechEngine(private val context: Context) {
                         )
                         return
                     }
+                    // Bounded single recovery for transient recognizer busy/audio/server disconnect errors
+                    if ((error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                            error == SpeechRecognizer.ERROR_AUDIO ||
+                            error == SpeechRecognizer.ERROR_CLIENT) &&
+                        recoveryAttemptsForSession < 1 &&
+                        isSessionActive.get()
+                    ) {
+                        recoveryAttemptsForSession++
+                        mainHandler.postDelayed({
+                            if (sessionId == sessionSeq.get() && isSessionActive.get()) {
+                                startSession(
+                                    sessionId = sessionId,
+                                    allowOnDevice = false,
+                                    languageTag = languageTag,
+                                    biasingStrings = biasingStrings
+                                )
+                            }
+                        }, 320L)
+                        return
+                    }
                     isSessionActive.set(false)
+                    abandonVoiceAudioFocus()
                     _state.value = SpeechState.Error(error, mapErrorMessage(error, languageTag))
                 }
 
@@ -172,6 +240,7 @@ class NovaSpeechEngine(private val context: Context) {
                     if (sessionId != sessionSeq.get()) return
                     if (!deliveredForSession.compareAndSet(false, true)) return
                     isSessionActive.set(false)
+                    abandonVoiceAudioFocus()
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val best = matches?.firstOrNull()?.trim().orEmpty()
                     val recognizerLang = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -285,6 +354,7 @@ class NovaSpeechEngine(private val context: Context) {
 
     fun stopListening() {
         isSessionActive.set(false)
+        abandonVoiceAudioFocus()
         mainHandler.post {
             runCatching { recognizer?.stopListening() }
         }
@@ -293,6 +363,7 @@ class NovaSpeechEngine(private val context: Context) {
     fun reset() {
         isSessionActive.set(false)
         sessionSeq.incrementAndGet()
+        abandonVoiceAudioFocus()
         mainHandler.post {
             stopInternal()
             _state.value = SpeechState.Idle
@@ -301,6 +372,8 @@ class NovaSpeechEngine(private val context: Context) {
 
     fun destroy() {
         isSessionActive.set(false)
+        sessionSeq.incrementAndGet()
+        abandonVoiceAudioFocus()
         mainHandler.post {
             stopInternal()
         }

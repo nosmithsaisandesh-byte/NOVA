@@ -104,6 +104,7 @@ fun NovaDashboardScreen(
     orbGlowStrength: Float = 1.0f,
     compactVoiceLayout: Boolean = false,
     isVoiceConfirmed: Boolean = false,
+    isTtsSpeaking: Boolean = false,
     assistantSetupDismissed: Boolean = false,
     onOpenAssistantSettings: () -> Unit = {},
     onDismissAssistantSetup: () -> Unit = {},
@@ -397,6 +398,7 @@ fun NovaDashboardScreen(
                 val orbState = when {
                     !masterEnabled -> NovaOrbState.ERROR
                     isVoiceConfirmed -> NovaOrbState.SUCCESS
+                    isTtsSpeaking -> NovaOrbState.SPEAKING
                     speechState is SpeechState.Listening -> NovaOrbState.LISTENING
                     speechState is SpeechState.Result -> NovaOrbState.PROCESSING
                     speechState is SpeechState.Error -> NovaOrbState.ERROR

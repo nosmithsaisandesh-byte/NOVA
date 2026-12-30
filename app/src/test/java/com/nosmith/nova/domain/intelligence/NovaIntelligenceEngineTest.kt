@@ -15,8 +15,39 @@ class NovaIntelligenceEngineTest {
     private val fixedNow = ZonedDateTime.of(2026, 12, 25, 9, 0, 0, 0, istZone)
 
     @Test
-    fun `ambiguous 6 without AM or PM asks clarification and extracts Business meeting`() {
-        val turn = NovaIntelligenceEngine.interpret("Set a reminder at 6 for business meeting.", fixedNow)
+    fun `contextual time resolution picks next future occurrence without AM PM`() {
+        // 1:00 PM + "4:30" -> 4:30 PM TODAY (must not schedule 4:30 AM)
+        val onePm = ZonedDateTime.of(2026, 12, 25, 13, 0, 0, 0, istZone)
+        val r1 = NovaIntelligenceEngine.interpret("Set a reminder for 4:30 for business meeting.", onePm).interpretation
+        assertTrue(r1.isComplete)
+        assertEquals(java.time.LocalDate.of(2026, 12, 25), r1.scheduledDate)
+        assertEquals(java.time.LocalTime.of(16, 30), r1.scheduledTime)
+
+        // 5:00 PM + "4:30" -> 4:30 AM TOMORROW
+        val fivePm = ZonedDateTime.of(2026, 12, 25, 17, 0, 0, 0, istZone)
+        val r2 = NovaIntelligenceEngine.interpret("Set a reminder for 4:30 for business meeting.", fivePm).interpretation
+        assertTrue(r2.isComplete)
+        assertEquals(java.time.LocalDate.of(2026, 12, 26), r2.scheduledDate)
+        assertEquals(java.time.LocalTime.of(4, 30), r2.scheduledTime)
+
+        // 10:00 AM + "11:15" -> 11:15 AM TODAY
+        val tenAm = ZonedDateTime.of(2026, 12, 25, 10, 0, 0, 0, istZone)
+        val r3 = NovaIntelligenceEngine.interpret("Set a reminder at 11:15 for standup.", tenAm).interpretation
+        assertTrue(r3.isComplete)
+        assertEquals(java.time.LocalDate.of(2026, 12, 25), r3.scheduledDate)
+        assertEquals(java.time.LocalTime.of(11, 15), r3.scheduledTime)
+
+        // 11:30 PM + "12:30" -> 12:30 AM TOMORROW
+        val lateNight = ZonedDateTime.of(2026, 12, 25, 23, 30, 0, 0, istZone)
+        val r4 = NovaIntelligenceEngine.interpret("Set a reminder at 12:30 for check server.", lateNight).interpretation
+        assertTrue(r4.isComplete)
+        assertEquals(java.time.LocalDate.of(2026, 12, 26), r4.scheduledDate)
+        assertEquals(java.time.LocalTime.of(0, 30), r4.scheduledTime)
+    }
+
+    @Test
+    fun `explicit future date without AM PM asks clarification`() {
+        val turn = NovaIntelligenceEngine.interpret("Set a reminder at 6 tomorrow for business meeting.", fixedNow)
         val res = turn.interpretation
         assertEquals(NovaIntent.CREATE_REMINDER, res.intent)
         assertEquals("Business meeting", res.cleanTaskTitle)
@@ -163,8 +194,8 @@ class NovaIntelligenceEngineTest {
     fun `evaluate intelligence dataset accuracy metrics`() {
         data class Case(val input: String, val expectedTask: String?, val expectComplete: Boolean)
         val dataset = listOf(
-            Case("Set a reminder at 6 for business meeting.", "Business meeting", false),
-            Case("Remind me to study at 6.", "Study", false),
+            Case("Set a reminder at 6 for business meeting.", "Business meeting", true),
+            Case("Remind me to study at 6.", "Study", true),
             Case("Set a reminder for my business meeting tomorrow.", "My business meeting", false),
             Case("Remind me to call dad in 20 minutes.", "Call dad", true),
             Case("Remind me to submit the assignment at 8 tonight.", "Submit the assignment", true),

@@ -170,6 +170,7 @@ fun NovaAppShell(
     onSelectPreAlertSeconds: (Int) -> Unit = {},
     memories: List<com.nosmith.nova.data.db.MemoryEntity> = emptyList(),
     archivedMemories: List<com.nosmith.nova.data.db.MemoryEntity> = emptyList(),
+    isTtsSpeaking: Boolean = false,
     onSaveMemory: (String, String, String?) -> Unit = { _, _, _ -> },
     onUpdateMemory: (Long, String, String, String?) -> Unit = { _, _, _, _ -> },
     onArchiveMemory: (Long) -> Unit = {},
@@ -323,6 +324,7 @@ fun NovaAppShell(
                                 orbGlowStrength = orbGlowStrength,
                                 compactVoiceLayout = compactVoiceLayout,
                                 isVoiceConfirmed = isVoiceConfirmed,
+                                isTtsSpeaking = isTtsSpeaking,
                                 assistantSetupDismissed = assistantSetupDismissed,
                                 onOpenAssistantSettings = onOpenAssistantSettings,
                                 onDismissAssistantSetup = onDismissAssistantSetup

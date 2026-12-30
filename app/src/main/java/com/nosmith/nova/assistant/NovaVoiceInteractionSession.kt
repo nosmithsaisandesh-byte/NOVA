@@ -178,6 +178,21 @@ class NovaVoiceInteractionSession(context: Context) :
                         return@collect
                     }
 
+                    val casualReply = com.nosmith.nova.domain.intelligence.NovaPersonalityEngine.matchCasualConversation(
+                        rawText = state.text,
+                        assistantName = app.preferences.getAssistantName(),
+                        wakePhrase = app.preferences.getWakePhrase()
+                    )
+                    if (casualReply != null) {
+                        app.soundEngine.play(NovaSoundEffect.COMMAND_RECOGNIZED)
+                        clarificationPrompt = "Your $casualReply".removePrefix("Your ")
+                        extractedTaskHint = null
+                        pendingCommand = null
+                        isConfirmed = false
+                        if (app.preferences.isTtsEnabled()) app.announcer.speakResponse(casualReply)
+                        return@collect
+                    }
+
                     val now = ZonedDateTime.now(ZoneId.systemDefault())
                     val turn = NovaIntelligenceEngine.interpret(
                         rawText = state.text,
@@ -267,6 +282,7 @@ class NovaVoiceInteractionSession(context: Context) :
                         batteryFriendly = batteryFriendly
                     ) {
                         val speechState by speechEngine.state.collectAsStateWithLifecycle()
+                        val isTtsSpeaking by app.announcer.isSpeakingFlow.collectAsStateWithLifecycle()
                         val activeAlert by app.repository.observeActiveAlert()
                             .collectAsStateWithLifecycle(initialValue = null)
 
@@ -279,6 +295,7 @@ class NovaVoiceInteractionSession(context: Context) :
                         val orbState = when {
                             isDismissing -> NovaOrbState.DISMISS
                             isConfirmed -> NovaOrbState.SUCCESS
+                            isTtsSpeaking -> NovaOrbState.SPEAKING
                             isSummoning -> NovaOrbState.SUMMONING
                             speechState is SpeechState.Listening -> NovaOrbState.LISTENING
                             speechState is SpeechState.Result -> NovaOrbState.PROCESSING
@@ -419,6 +436,10 @@ class NovaVoiceInteractionSession(context: Context) :
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         val app = context.applicationContext as NovaApplication
+        if (app.preferences.isWakeWordEnabled()) {
+            com.nosmith.nova.voice.WakeWordService.pauseMic(context)
+        }
+        app.announcer.warmup()
         app.haptics.pulseVoiceActivate()
         app.soundEngine.play(NovaSoundEffect.MIC_ON)
         pendingCommand = null
@@ -427,6 +448,7 @@ class NovaVoiceInteractionSession(context: Context) :
         isConfirmed = false
         isDismissing = false
         summonToken++
+        speechEngine.reset()
         speechEngine.startListening(
             languageTag = app.preferences.getLanguage().tag,
             biasingStrings = listOf(
@@ -438,6 +460,10 @@ class NovaVoiceInteractionSession(context: Context) :
 
     override fun onHide() {
         speechEngine.stopListening()
+        val app = context.applicationContext as NovaApplication
+        if (app.preferences.isWakeWordEnabled() && app.preferences.isMasterEnabled()) {
+            com.nosmith.nova.voice.WakeWordService.resumeMic(context)
+        }
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         super.onHide()
@@ -445,6 +471,10 @@ class NovaVoiceInteractionSession(context: Context) :
 
     override fun onDestroy() {
         speechEngine.destroy()
+        val app = context.applicationContext as NovaApplication
+        if (app.preferences.isWakeWordEnabled() && app.preferences.isMasterEnabled()) {
+            com.nosmith.nova.voice.WakeWordService.resumeMic(context)
+        }
         sessionScope.cancel()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         super.onDestroy()

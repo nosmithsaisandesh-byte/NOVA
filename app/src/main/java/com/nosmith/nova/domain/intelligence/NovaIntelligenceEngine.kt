@@ -125,6 +125,10 @@ object NovaIntelligenceEngine {
         """\b(?:(?:at|by|around|before|for)\s+)?(\d{1,2})(?:[:\s](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?=\s|$|[.,;!?])|\b(?:at|by|around|before|for)\s+(\d{1,2})(?:[:\s](\d{2}))?\b""",
         RegexOption.IGNORE_CASE
     )
+    private val COLON_TIME_REGEX = Regex(
+        """\b(?:(?:at|by|around|before|for)\s+)?(\d{1,2}):(\d{2})\b""",
+        RegexOption.IGNORE_CASE
+    )
     private val TRAILING_BARE_HOUR_REGEX = Regex(
         """(?:\s+)(\d{1,2})(?::(\d{2}))?[\s.,;!?]*$"""
     )
@@ -742,7 +746,7 @@ object NovaIntelligenceEngine {
         }
 
         val explicitMatch = EXPLICIT_TIME_REGEX.find(working)
-        val timeMatch = explicitMatch ?: TRAILING_BARE_HOUR_REGEX.find(working)?.takeIf { m ->
+        val timeMatch = explicitMatch ?: COLON_TIME_REGEX.find(working) ?: TRAILING_BARE_HOUR_REGEX.find(working)?.takeIf { m ->
             val h = m.groupValues[1].toIntOrNull()
             h != null && h in 1..23
         }
@@ -829,8 +833,9 @@ object NovaIntelligenceEngine {
             )
         }
 
-        // If 1..12 without AM/PM and no evening/morning hint -> ask AM or PM instead of guessing!
-        if (!hasAmPm && hourRaw in 1..12 && !isTonight && partOfDay == null) {
+        // Contextual AM/PM resolution when 1..12 without AM/PM and no evening/morning hint:
+        // If explicit future date (e.g. "tomorrow at 9"), ask AM or PM; otherwise infer next future occurrence!
+        if (!hasAmPm && hourRaw in 1..12 && !isTonight && partOfDay == null && hasExplicitDate && targetDate.isAfter(now.toLocalDate())) {
             val minSuffix = if (minuteRaw == 0) "" else ":${String.format(Locale.ROOT, "%02d", minuteRaw)}"
             return IntelligenceTurnResult(
                 InterpretedReminderRequest(
@@ -846,7 +851,7 @@ object NovaIntelligenceEngine {
                 ),
                 VoiceConversationContext(
                     pendingTask = extractedTask,
-                    pendingDate = if (hasExplicitDate) targetDate else null,
+                    pendingDate = targetDate,
                     unresolvedHour = hourRaw,
                     unresolvedMinute = minuteRaw,
                     pendingRecurrence = recurrenceRule,
@@ -873,6 +878,19 @@ object NovaIntelligenceEngine {
             }
             partOfDay == "morning" -> {
                 LocalTime.of(hourRaw % 12, minuteRaw)
+            }
+            hourRaw in 1..12 -> {
+                val morning = LocalTime.of(hourRaw % 12, minuteRaw)
+                val evening = LocalTime.of((hourRaw % 12) + 12, minuteRaw)
+                val nowTime = now.toLocalTime()
+                when {
+                    morning.isAfter(nowTime) -> morning
+                    evening.isAfter(nowTime) -> evening
+                    else -> {
+                        targetDate = now.toLocalDate().plusDays(1)
+                        morning
+                    }
+                }
             }
             else -> LocalTime.of(hourRaw, minuteRaw)
         }

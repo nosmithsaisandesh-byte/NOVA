@@ -111,8 +111,8 @@ class NovaGrammar100Test {
             // 76-95: Missing Times, Ambiguity & Relative Durations
             GrammarCase("Hey Nova, set a reminder to call Anand sir", "Call Anand sir", false),
             GrammarCase("Set a reminder for my business meeting tomorrow", "My business meeting", false),
-            GrammarCase("Remind me to study at 6", "Study", false),
-            GrammarCase("Set a reminder at 9 for physics", "Physics", false),
+            GrammarCase("Remind me to study at 6", "Study", true),
+            GrammarCase("Set a reminder at 9 for physics", "Physics", true),
             GrammarCase("Remind me tomorrow morning to carry my documents", "Carry my documents", false),
             GrammarCase("Remind me before leaving home to take my keys", "Take my keys", false),
             GrammarCase("Remind me every Monday to revise physics", "Revise physics", false),

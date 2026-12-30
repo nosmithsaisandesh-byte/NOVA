@@ -51,10 +51,27 @@ class WakeWordService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            isStopping = true
-            stopSelf()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                isStopping = true
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_PAUSE_MIC -> {
+                mainHandler.removeCallbacksAndMessages(null)
+                runCatching { verifierRecognizer?.destroy() }
+                verifierRecognizer = null
+                isVerifying = true
+                wakeEngine?.stop()
+                return START_STICKY
+            }
+            ACTION_RESUME_MIC -> {
+                isVerifying = false
+                if (!isStopping) {
+                    wakeEngine?.start()
+                }
+                return START_STICKY
+            }
         }
 
         isStopping = false
@@ -182,6 +199,15 @@ class WakeWordService : Service() {
         }
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Keep wake-word standby alive when user swipes NOVA from Recent Apps
+        val app = applicationContext as? NovaApplication
+        if (app != null && !isStopping && app.preferences.isMasterEnabled() && app.preferences.isWakeWordEnabled()) {
+            runCatching { start(applicationContext) }
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         isStopping = true
         mainHandler.removeCallbacksAndMessages(null)
@@ -197,6 +223,8 @@ class WakeWordService : Service() {
     companion object {
         const val ACTION_START = "com.nosmith.nova.action.WAKE_START"
         const val ACTION_STOP = "com.nosmith.nova.action.WAKE_STOP"
+        const val ACTION_PAUSE_MIC = "com.nosmith.nova.action.WAKE_PAUSE_MIC"
+        const val ACTION_RESUME_MIC = "com.nosmith.nova.action.WAKE_RESUME_MIC"
         const val EXTRA_START_LISTENING = "extra_start_listening"
 
         fun start(context: Context) {
@@ -204,6 +232,20 @@ class WakeWordService : Service() {
                 action = ACTION_START
             }
             context.startForegroundService(intent)
+        }
+
+        fun pauseMic(context: Context) {
+            val intent = Intent(context, WakeWordService::class.java).apply {
+                action = ACTION_PAUSE_MIC
+            }
+            runCatching { context.startService(intent) }
+        }
+
+        fun resumeMic(context: Context) {
+            val intent = Intent(context, WakeWordService::class.java).apply {
+                action = ACTION_RESUME_MIC
+            }
+            runCatching { context.startService(intent) }
         }
 
         fun stop(context: Context) {

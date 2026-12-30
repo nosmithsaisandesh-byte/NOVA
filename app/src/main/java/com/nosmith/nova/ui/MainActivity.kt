@@ -66,6 +66,12 @@ class MainActivity : ComponentActivity() {
             val preAlertSeconds by viewModel.preAlertSeconds.collectAsStateWithLifecycle()
             val memories by viewModel.memories.collectAsStateWithLifecycle()
             val archivedMemories by viewModel.archivedMemories.collectAsStateWithLifecycle()
+            val isTtsSpeaking by viewModel.isTtsSpeaking.collectAsStateWithLifecycle()
+
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                kotlinx.coroutines.delay(1400L)
+                viewModel.maybeSpeakLaunchGreeting()
+            }
 
             NovaTheme(
                 preset = themePreset,
@@ -218,6 +224,7 @@ class MainActivity : ComponentActivity() {
                         onSelectPreAlertSeconds = viewModel::setPreAlertSeconds,
                         memories = memories,
                         archivedMemories = archivedMemories,
+                        isTtsSpeaking = isTtsSpeaking,
                         onSaveMemory = viewModel::saveManualMemory,
                         onUpdateMemory = viewModel::updateManualMemory,
                         onArchiveMemory = viewModel::archiveMemory,

@@ -112,6 +112,10 @@ class FloatingVoiceOverlayService :
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
         val app = applicationContext as NovaApplication
+        if (app.preferences.isWakeWordEnabled()) {
+            com.nosmith.nova.voice.WakeWordService.pauseMic(this)
+        }
+        app.announcer.warmup()
         app.haptics.pulseVoiceActivate()
         app.soundEngine.play(NovaSoundEffect.MIC_ON)
 
@@ -119,7 +123,11 @@ class FloatingVoiceOverlayService :
         clarificationPrompt = null
         extractedTaskHint = null
         isConfirmed = false
-        speechEngine.startListening()
+        speechEngine.reset()
+        speechEngine.startListening(
+            languageTag = app.preferences.getLanguage().tag,
+            biasingStrings = listOf(app.preferences.getWakePhrase(), app.preferences.getAssistantName())
+        )
         return START_NOT_STICKY
     }
 
@@ -265,6 +273,10 @@ class FloatingVoiceOverlayService :
 
     override fun onDestroy() {
         speechEngine.destroy()
+        val app = applicationContext as NovaApplication
+        if (app.preferences.isWakeWordEnabled() && app.preferences.isMasterEnabled()) {
+            com.nosmith.nova.voice.WakeWordService.resumeMic(this)
+        }
         overlayView?.let { runCatching { windowManager.removeView(it) } }
         overlayView = null
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)

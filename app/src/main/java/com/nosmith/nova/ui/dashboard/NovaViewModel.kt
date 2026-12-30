@@ -74,6 +74,9 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     val compactVoiceLayout: StateFlow<Boolean> = preferences.compactVoiceLayout
     val assistantSetupDismissed: StateFlow<Boolean> = preferences.assistantSetupDismissed
     val preAlertSeconds: StateFlow<Int> = preferences.preAlertSeconds
+    val greetingsEnabled: StateFlow<Boolean> = preferences.greetingsEnabled
+    val personalityMode: StateFlow<com.nosmith.nova.domain.intelligence.NovaPersonalityMode> = preferences.personalityMode
+    val isTtsSpeaking: StateFlow<Boolean> = app.announcer.isSpeakingFlow
     val memories: StateFlow<List<com.nosmith.nova.data.db.MemoryEntity>> = app.memoryRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
     val archivedMemories: StateFlow<List<com.nosmith.nova.data.db.MemoryEntity>> = app.memoryRepository.observeArchived()
@@ -135,7 +138,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         }
         // Release WakeWord mic ownership cleanly before opening VAI SpeechRecognizer
         if (preferences.isWakeWordEnabled()) {
-            WakeWordService.stop(app)
+            WakeWordService.pauseMic(app)
         }
         haptics.pulseVoiceActivate()
         soundEngine.play(NovaSoundEffect.MIC_ON)
@@ -171,7 +174,22 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         conversationContext = null
         speechEngine.reset()
         if (preferences.isWakeWordEnabled() && preferences.isMasterEnabled()) {
-            WakeWordService.start(app)
+            WakeWordService.resumeMic(app)
+        }
+    }
+
+    fun maybeSpeakLaunchGreeting() {
+        if (app.hasGreetedThisLaunch) return
+        if (!preferences.isMasterEnabled() || !preferences.isGreetingsEnabled()) return
+        if (speechState.value is SpeechState.Listening || activeAlert.value != null) return
+        app.hasGreetedThisLaunch = true
+        val greeting = com.nosmith.nova.domain.intelligence.NovaPersonalityEngine.pickLaunchGreeting(
+            now = ZonedDateTime.now(ZoneId.systemDefault()),
+            mode = preferences.getPersonalityMode()
+        )
+        pushToast(greeting.uppercase())
+        if (preferences.isTtsEnabled()) {
+            app.announcer.speakResponse(greeting)
         }
     }
 
@@ -236,6 +254,22 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         )
         if (memCmd != null) {
             handleMemoryVoiceCommand(memCmd)
+            return
+        }
+
+        val casualReply = com.nosmith.nova.domain.intelligence.NovaPersonalityEngine.matchCasualConversation(
+            rawText = transcript,
+            assistantName = preferences.getAssistantName(),
+            wakePhrase = preferences.getWakePhrase()
+        )
+        if (casualReply != null) {
+            soundEngine.play(NovaSoundEffect.COMMAND_RECOGNIZED)
+            _isVoiceOverlayVisible.value = true
+            _voiceClarification.value = casualReply
+            _pendingVoiceCommand.value = null
+            _isVoiceConfirmed.value = false
+            if (preferences.isTtsEnabled()) app.announcer.speakResponse(casualReply)
+            pushToast(casualReply.uppercase())
             return
         }
 
@@ -596,6 +630,8 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
             if (snoozed != null) {
                 haptics.pulseSuccess()
                 soundEngine.play(NovaSoundEffect.SNOOZE)
+                val phrase = com.nosmith.nova.domain.intelligence.NovaPersonalityEngine.pickSnoozePhrase()
+                if (preferences.isTtsEnabled()) app.announcer.speakResponse(phrase)
                 pushToast("SNOOZED +${minutes}M: ${snoozed.title}")
             }
         }

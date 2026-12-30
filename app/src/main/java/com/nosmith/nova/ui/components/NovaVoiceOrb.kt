@@ -245,6 +245,9 @@ fun NovaVoiceOrb(
 
     // Per-word kinetic reaction when speaking
     val wordPulse = remember { Animatable(0f) }
+    val smileMorph = remember { Animatable(0f) }
+    val successBurst = remember { Animatable(0f) }
+    val glitchPulse = remember { Animatable(0f) }
     val wordCount = remember(partialText) {
         partialText.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
     }
@@ -265,8 +268,15 @@ fun NovaVoiceOrb(
     }
 
     LaunchedEffect(orbState, reducedMotion) {
+        if (!reducedMotion && (orbState == NovaOrbState.SUMMONING || orbState == NovaOrbState.PROCESSING || orbState == NovaOrbState.ERROR || orbState == NovaOrbState.SUCCESS)) {
+            glitchPulse.snapTo(1f)
+            glitchPulse.animateTo(0f, tween(160, easing = FastOutSlowInEasing))
+        } else {
+            glitchPulse.snapTo(0f)
+        }
         when (orbState) {
             NovaOrbState.SUMMONING -> {
+                smileMorph.animateTo(0f, tween(140))
                 stateScale.snapTo(if (reducedMotion) 0.94f else 0.35f)
                 stateAlpha.snapTo(0.2f)
                 stateAlpha.animateTo(1f, tween(motionConfig.scaleDuration(180)))
@@ -277,14 +287,21 @@ fun NovaVoiceOrb(
                 }
             }
             NovaOrbState.SUCCESS -> {
+                smileMorph.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 240f))
+                if (!reducedMotion) {
+                    successBurst.snapTo(0f)
+                    successBurst.animateTo(1f, tween(motionConfig.scaleDuration(620), easing = FastOutSlowInEasing))
+                }
                 stateScale.animateTo(if (reducedMotion) 1.02f else 1.09f, tween(motionConfig.scaleDuration(130)))
                 stateScale.animateTo(1f, NovaMotion.snappySpring())
             }
             NovaOrbState.DISMISS -> {
+                smileMorph.animateTo(0f, tween(120))
                 stateScale.animateTo(0.50f, tween(motionConfig.scaleDuration(170)))
                 stateAlpha.animateTo(0f, tween(motionConfig.scaleDuration(150)))
             }
             else -> {
+                smileMorph.animateTo(0f, tween(200))
                 if (stateAlpha.value < 0.99f) stateAlpha.animateTo(1f, tween(140))
                 if (stateScale.value != 1f) stateScale.animateTo(1f, NovaMotion.snappySpring())
             }
@@ -391,7 +408,10 @@ fun NovaVoiceOrb(
                 gazeY = smoothGazeY,
                 gazeVelX = if (reducedMotion) 0f else gazeVelX,
                 gazeVelY = if (reducedMotion) 0f else gazeVelY,
-                wordPulse = wordPulse.value
+                wordPulse = wordPulse.value,
+                smileMorph = smileMorph.value,
+                successBurst = successBurst.value,
+                glitchPulse = glitchPulse.value
             )
         }
     }
@@ -421,7 +441,10 @@ internal fun DrawScope.drawDimensionalSphere(
     gazeY: Float = 0f,
     gazeVelX: Float = 0f,
     gazeVelY: Float = 0f,
-    wordPulse: Float = 0f
+    wordPulse: Float = 0f,
+    smileMorph: Float = 0f,
+    successBurst: Float = 0f,
+    glitchPulse: Float = 0f
 ) {
     if (radius <= 2f) return
     val glowFactor = glowStrength.coerceIn(0.35f, 1.50f)
@@ -491,6 +514,36 @@ internal fun DrawScope.drawDimensionalSphere(
         radius = radius * 1.46f,
         center = center
     )
+
+    // Layer 3: Glowing Low-Poly Circular Structure around the orb (skip in MINIMAL)
+    if (orbStyle != NovaOrbStyle.MINIMAL) {
+        drawLowPolyCircularStructure(
+            center = center,
+            radius = radius,
+            orbState = orbState,
+            rms = rms,
+            drift = drift,
+            wordPulse = wordPulse,
+            accent = accent,
+            accentGlow = NovaColors.AccentGlow,
+            white = white
+        )
+    }
+
+    // Layer 4: Square Pixel Particle Field + Success Pixel Burst
+    if (!batteryFriendly && orbStyle != NovaOrbStyle.MINIMAL) {
+        drawPixelParticleField(
+            center = center,
+            radius = radius,
+            orbState = orbState,
+            rms = rms,
+            drift = drift,
+            successBurst = successBurst,
+            accent = accent,
+            accentGlow = NovaColors.AccentGlow,
+            white = white
+        )
+    }
 
     // Clip all internal volume layers strictly inside the spherical silhouette
     val spherePath = Path().apply {
@@ -711,9 +764,32 @@ internal fun DrawScope.drawDimensionalSphere(
             center = coreOffset
         )
 
-        // 5. Two crisp WHITE cylindrical robotic eyes with directional motion blur & happy smile
+        // Layer 5: Radial Halftone Dot Texture for holographic depth (skip in MINIMAL)
+        if (!batteryFriendly && orbStyle != NovaOrbStyle.MINIMAL) {
+            drawHalftoneLayer(
+                center = center,
+                radius = radius,
+                rms = rms,
+                orbState = orbState,
+                white = white
+            )
+        }
+
+        // Layer 6: Subtle Holographic Scanlines inside the orb
+        if (orbStyle == NovaOrbStyle.CYBERPUNK || orbStyle == NovaOrbStyle.HOLOGRAPHIC || orbState == NovaOrbState.PROCESSING) {
+            drawHolographicScanlines(
+                center = center,
+                radius = radius,
+                drift = drift,
+                white = white
+            )
+        }
+
+        // Layer 2: Two crisp WHITE cylindrical robotic eyes with directional motion blur & happy smile
+        val faceBounceY = -radius * 0.06f * smileMorph
+        val glitchShiftX = if (glitchPulse > 0.05f) sin(drift * 40f) * radius * 0.045f * glitchPulse else 0f
         drawEmbeddedOrbEyes(
-            center = center,
+            center = Offset(center.x + glitchShiftX, center.y + faceBounceY),
             sphereRadius = radius,
             orbState = orbState,
             rms = rms,
@@ -730,6 +806,16 @@ internal fun DrawScope.drawDimensionalSphere(
             deep = deep,
             white = white
         )
+
+        // Layer 7: Brief controlled horizontal glitch slice on state transitions
+        if (glitchPulse > 0.08f) {
+            val sliceY = center.y + sin(drift * 18f) * radius * 0.35f
+            drawRect(
+                color = white.copy(alpha = 0.22f * glitchPulse),
+                topLeft = Offset(center.x - radius, sliceY),
+                size = Size(radius * 2f, 2.5.dp.toPx())
+            )
+        }
 
         // CachyOS-inspired minimalist audio-input dots during LISTENING
         if (orbState == NovaOrbState.LISTENING) {
@@ -913,6 +999,165 @@ private fun DrawScope.drawEmbeddedOrbEyes(
                 }
             }
         }
+    }
+}
+
+private fun DrawScope.drawLowPolyCircularStructure(
+    center: Offset,
+    radius: Float,
+    orbState: NovaOrbState,
+    rms: Float,
+    drift: Float,
+    wordPulse: Float,
+    accent: Color,
+    accentGlow: Color,
+    white: Color
+) {
+    val vertexCount = 14
+    val baseR = radius * (1.13f + rms * 0.08f + wordPulse * 0.05f)
+    val rotSpeed = when (orbState) {
+        NovaOrbState.PROCESSING -> drift * 1.4f
+        NovaOrbState.LISTENING -> drift * 0.7f
+        else -> drift * 0.35f
+    }
+    val jitterAmp = when (orbState) {
+        NovaOrbState.LISTENING -> 0.045f + rms * 0.055f
+        NovaOrbState.PROCESSING -> 0.055f
+        else -> 0.022f
+    }
+
+    val vertices = ArrayList<Offset>(vertexCount)
+    for (i in 0 until vertexCount) {
+        val a = (i.toFloat() / vertexCount) * (2f * PI.toFloat()) + rotSpeed
+        val irreg = 1f + sin(i * 2.3f + drift * 2f) * jitterAmp
+        val r = baseR * irreg
+        vertices.add(Offset(center.x + cos(a) * r, center.y + sin(a) * r))
+    }
+
+    val edgeAlpha = when (orbState) {
+        NovaOrbState.LISTENING -> 0.55f + rms * 0.30f
+        NovaOrbState.PROCESSING -> 0.62f
+        NovaOrbState.SUCCESS -> 0.78f
+        else -> 0.28f
+    }
+    val polyPath = Path().apply {
+        vertices.forEachIndexed { idx, pt ->
+            if (idx == 0) moveTo(pt.x, pt.y) else lineTo(pt.x, pt.y)
+        }
+        close()
+    }
+    drawPath(
+        path = polyPath,
+        color = accent.copy(alpha = edgeAlpha.coerceIn(0.18f, 0.85f)),
+        style = Stroke(width = 1.25.dp.toPx())
+    )
+
+    // Individual illuminated polygon vertex nodes & pixel clusters
+    vertices.forEachIndexed { idx, pt ->
+        val pulse = 0.5f + 0.5f * sin(drift * 3.5f + idx * 1.3f)
+        val nodeAlpha = (0.25f + pulse * 0.55f) * edgeAlpha * 1.25f
+        val nodeSize = (2.2f + pulse * 1.8f).dp.toPx()
+        drawRect(
+            color = if (idx % 3 == 0) white.copy(alpha = nodeAlpha.coerceIn(0.15f, 0.90f)) else accentGlow.copy(alpha = nodeAlpha.coerceIn(0.15f, 0.85f)),
+            topLeft = Offset(pt.x - nodeSize / 2f, pt.y - nodeSize / 2f),
+            size = Size(nodeSize, nodeSize)
+        )
+    }
+}
+
+private fun DrawScope.drawPixelParticleField(
+    center: Offset,
+    radius: Float,
+    orbState: NovaOrbState,
+    rms: Float,
+    drift: Float,
+    successBurst: Float,
+    accent: Color,
+    accentGlow: Color,
+    white: Color
+) {
+    val count = 16
+    for (i in 0 until count) {
+        val baseAngle = (i.toFloat() / count) * (2f * PI.toFloat()) + drift * (0.45f + (i % 3) * 0.22f)
+        val burstOffset = if (orbState == NovaOrbState.SUCCESS && successBurst < 0.99f) {
+            radius * 0.55f * successBurst
+        } else {
+            0f
+        }
+        val dist = radius * (1.06f + ((i * 29) % 24) / 100f + rms * 0.14f) + burstOffset
+        val px = center.x + cos(baseAngle) * dist
+        val py = center.y + sin(baseAngle) * dist
+        val flicker = 0.45f + 0.55f * sin(drift * 4f + i * 1.7f)
+        val alpha = when (orbState) {
+            NovaOrbState.SUCCESS -> (1f - successBurst * 0.7f) * flicker * 0.85f
+            NovaOrbState.LISTENING -> (0.45f + rms * 0.50f) * flicker
+            NovaOrbState.PROCESSING -> 0.65f * flicker
+            else -> 0.28f * flicker
+        }.coerceIn(0.08f, 0.90f)
+        val pxSize = (2.0f + (i % 3) * 1.1f).dp.toPx()
+        val col = if (i % 4 == 0) white else if (i % 2 == 0) accentGlow else accent
+        // Soft pixel bloom + crisp core square
+        drawRect(
+            color = col.copy(alpha = alpha * 0.35f),
+            topLeft = Offset(px - pxSize, py - pxSize),
+            size = Size(pxSize * 2f, pxSize * 2f)
+        )
+        drawRect(
+            color = col.copy(alpha = alpha),
+            topLeft = Offset(px - pxSize / 2f, py - pxSize / 2f),
+            size = Size(pxSize, pxSize)
+        )
+    }
+}
+
+private fun DrawScope.drawHalftoneLayer(
+    center: Offset,
+    radius: Float,
+    rms: Float,
+    orbState: NovaOrbState,
+    white: Color
+) {
+    val step = radius * 0.15f
+    val maxDist = radius * 0.94f
+    val baseAlpha = if (orbState == NovaOrbState.LISTENING) 0.14f + rms * 0.10f else 0.10f
+    var y = -maxDist
+    while (y <= maxDist) {
+        var x = -maxDist
+        while (x <= maxDist) {
+            val d = kotlin.math.hypot(x, y)
+            // Concentrate halftone shading toward the lower-right / outer crescent for 3D depth
+            val bias = ((x + y) / (maxDist * 1.6f)).coerceIn(-0.4f, 1f)
+            if (d in (radius * 0.42f)..maxDist && bias > 0.05f) {
+                val dotR = (0.7f + bias * 1.3f).dp.toPx()
+                drawCircle(
+                    color = white.copy(alpha = (baseAlpha * bias).coerceIn(0.02f, 0.20f)),
+                    radius = dotR,
+                    center = Offset(center.x + x, center.y + y)
+                )
+            }
+            x += step
+        }
+        y += step
+    }
+}
+
+private fun DrawScope.drawHolographicScanlines(
+    center: Offset,
+    radius: Float,
+    drift: Float,
+    white: Color
+) {
+    val gap = 4.5.dp.toPx()
+    val shift = (drift * 8f) % gap
+    var y = center.y - radius + shift
+    while (y < center.y + radius) {
+        drawLine(
+            color = white.copy(alpha = 0.055f),
+            start = Offset(center.x - radius, y),
+            end = Offset(center.x + radius, y),
+            strokeWidth = 0.8.dp.toPx()
+        )
+        y += gap
     }
 }
 

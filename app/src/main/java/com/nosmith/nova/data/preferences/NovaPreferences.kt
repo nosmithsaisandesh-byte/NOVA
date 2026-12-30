@@ -166,6 +166,30 @@ class NovaPreferences(context: Context) {
     )
     val preAlertSeconds: StateFlow<Int> = _preAlertSeconds.asStateFlow()
 
+    private val _greetingsEnabled = MutableStateFlow(
+        prefs.getBoolean(KEY_GREETINGS_ENABLED, true)
+    )
+    val greetingsEnabled: StateFlow<Boolean> = _greetingsEnabled.asStateFlow()
+
+    private val _personalityMode = MutableStateFlow(
+        com.nosmith.nova.domain.intelligence.NovaPersonalityMode.fromName(
+            prefs.getString(KEY_PERSONALITY_MODE, com.nosmith.nova.domain.intelligence.NovaPersonalityMode.CHILL.name)
+        )
+    )
+    val personalityMode: StateFlow<com.nosmith.nova.domain.intelligence.NovaPersonalityMode> = _personalityMode.asStateFlow()
+
+    fun isGreetingsEnabled(): Boolean = _greetingsEnabled.value
+    fun setGreetingsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GREETINGS_ENABLED, enabled).apply()
+        _greetingsEnabled.value = enabled
+    }
+
+    fun getPersonalityMode(): com.nosmith.nova.domain.intelligence.NovaPersonalityMode = _personalityMode.value
+    fun setPersonalityMode(mode: com.nosmith.nova.domain.intelligence.NovaPersonalityMode) {
+        prefs.edit().putString(KEY_PERSONALITY_MODE, mode.name).apply()
+        _personalityMode.value = mode
+    }
+
     fun isMasterEnabled(): Boolean = _masterEnabled.value
     fun setMasterEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_MASTER_ENABLED, enabled).apply()
@@ -512,5 +536,7 @@ class NovaPreferences(context: Context) {
         private const val KEY_COMPACT_VOICE_LAYOUT = "compact_voice_layout"
         private const val KEY_ASSISTANT_SETUP_DISMISSED = "assistant_setup_dismissed"
         private const val KEY_PRE_ALERT_SECONDS = "pre_alert_seconds"
+        private const val KEY_GREETINGS_ENABLED = "greetings_enabled"
+        private const val KEY_PERSONALITY_MODE = "personality_mode"
     }
 }

@@ -6,6 +6,9 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import com.nosmith.nova.data.preferences.NovaPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -68,6 +71,8 @@ class NovaAnnouncer(
     private var tts: TextToSpeech? = null
     private val isReady = AtomicBoolean(false)
     private val isSpeaking = AtomicBoolean(false)
+    private val _isSpeakingFlow = MutableStateFlow(false)
+    val isSpeakingFlow: StateFlow<Boolean> = _isSpeakingFlow.asStateFlow()
     private var pendingMessage: String? = null
     private var pendingCallback: (() -> Unit)? = null
     private var lastSpokenPhrase: String = ""
@@ -205,6 +210,7 @@ class NovaAnnouncer(
         pendingMessage = null
         pendingCallback = null
         isSpeaking.set(false)
+        _isSpeakingFlow.value = false
         tts?.stop()
     }
 
@@ -317,11 +323,13 @@ class NovaAnnouncer(
         }
         val utteranceId = "nova_${System.currentTimeMillis()}"
         isSpeaking.set(true)
+        _isSpeakingFlow.value = true
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) {}
             override fun onDone(id: String?) {
                 if (id == utteranceId) {
                     isSpeaking.set(false)
+                    _isSpeakingFlow.value = false
                     onFinished?.invoke()
                 }
             }
@@ -329,6 +337,7 @@ class NovaAnnouncer(
             override fun onError(id: String?) {
                 if (id == utteranceId) {
                     isSpeaking.set(false)
+                    _isSpeakingFlow.value = false
                     onFinished?.invoke()
                 }
             }

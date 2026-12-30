@@ -137,10 +137,10 @@ class NovaOverdriveTest {
         for (input in ambiguousCases) {
             val res = NovaIntelligenceEngine.interpret(input, now).interpretation
             assertEquals("Failed task for: $input", "Get milk packet", res.cleanTaskTitle)
-            assertTrue("Expected AM_PM missing for: $input", MissingField.AM_PM in res.missingFields)
             assertFalse("Must not mark TIME missing for: $input", MissingField.TIME in res.missingFields)
-            assertTrue("Expected 7 AM or 7 PM prompt for: $input", res.spokenResponse.contains("7 AM or 7 PM"))
             assertFalse("Must not ask When for: $input", res.spokenResponse.contains("When", ignoreCase = true))
+            assertTrue("Must resolve smartly for: $input", res.isComplete)
+            assertEquals(LocalTime.of(19, 0), res.scheduledTime)
         }
 
         val explicitPm = NovaIntelligenceEngine.interpret("I need a milk packet by 7 PM", now).interpretation
