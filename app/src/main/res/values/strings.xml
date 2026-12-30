@@ -8,4 +8,6 @@
     <string name="channel_main_alert_desc">Persistent reminder alerts that repeat every 2 minutes until completed</string>
     <string name="channel_standby_name">NOVA Wake-Word Standby</string>
     <string name="channel_standby_desc">Active only when user enables on-device NOVA wake-word listening</string>
+    <string name="shortcut_summon_short">Summon NOVA</string>
+    <string name="shortcut_summon_long">Summon NOVA Voice Orb</string>
 </resources>

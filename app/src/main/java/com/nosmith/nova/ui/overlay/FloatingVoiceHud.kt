@@ -192,15 +192,26 @@ fun FloatingVoiceHud(
 
                     Spacer(modifier = Modifier.width(10.dp))
 
+                    val isInfoReply = clarificationPrompt != null && (
+                        clarificationPrompt.startsWith("Your ", ignoreCase = true) ||
+                            clarificationPrompt.startsWith("Saved.", ignoreCase = true) ||
+                            clarificationPrompt.startsWith("Updated.", ignoreCase = true) ||
+                            clarificationPrompt.startsWith("Memory ", ignoreCase = true) ||
+                            clarificationPrompt.startsWith("Deleted ", ignoreCase = true) ||
+                            clarificationPrompt.startsWith("I remember ", ignoreCase = true) ||
+                            clarificationPrompt.startsWith("You have no saved", ignoreCase = true)
+                        )
+
                     NovaStatusTag(
                         label = when {
-                            isConfirmed -> "ARMED"
+                            isConfirmed -> "SAVED"
+                            isInfoReply -> "RESOLVED"
                             pendingCommand != null -> "REVIEW TASK"
                             clarificationPrompt != null -> "CLARIFY"
                             speechState is SpeechState.Error -> "VOICE ERROR"
                             else -> "LIVE LISTENING"
                         },
-                        active = speechState is SpeechState.Listening || pendingCommand != null || isConfirmed
+                        active = speechState is SpeechState.Listening || pendingCommand != null || isConfirmed || isInfoReply
                     )
 
                     Spacer(modifier = Modifier.weight(1f))
@@ -290,6 +301,14 @@ fun FloatingVoiceHud(
                     }
 
                     clarificationPrompt != null -> {
+                        val isInfoReply = clarificationPrompt.startsWith("Your ", ignoreCase = true) ||
+                            clarificationPrompt.startsWith("Saved.", ignoreCase = true) ||
+                            clarificationPrompt.startsWith("Updated.", ignoreCase = true) ||
+                            clarificationPrompt.startsWith("Memory ", ignoreCase = true) ||
+                            clarificationPrompt.startsWith("Deleted ", ignoreCase = true) ||
+                            clarificationPrompt.startsWith("I remember ", ignoreCase = true) ||
+                            clarificationPrompt.startsWith("You have no saved", ignoreCase = true)
+
                         if (extractedTaskHint != null) {
                             Text(
                                 text = "TASK: $extractedTaskHint",
@@ -300,9 +319,30 @@ fun FloatingVoiceHud(
                         Text(
                             text = "> $clarificationPrompt",
                             style = MaterialTheme.typography.bodyLarge,
-                            color = NovaColors.SignalRed
+                            color = if (isInfoReply) NovaColors.White else NovaColors.SignalRed
                         )
-                        RetryPill(onRetry = onRetry, onDismiss = onDismiss)
+                        if (isInfoReply) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .border(1.dp, NovaColors.SignalRed)
+                                        .background(NovaColors.DeepRed.copy(alpha = 0.35f))
+                                        .clickable(onClick = onDismiss)
+                                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                                ) {
+                                    Text(
+                                        text = "DONE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = NovaColors.White
+                                    )
+                                }
+                            }
+                        } else {
+                            RetryPill(onRetry = onRetry, onDismiss = onDismiss)
+                        }
                     }
 
                     speechState is SpeechState.Listening -> {

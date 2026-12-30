@@ -18,8 +18,10 @@ enum class NovaSoundEffect {
     MIC_ON,
     MIC_OFF,
     LISTENING,
+    PROCESSING,
     COMMAND_RECOGNIZED,
     SUCCESS,
+    SNOOZE,
     WARNING,
     MAIN_ALARM,
     REPEAT_ALARM,
@@ -46,8 +48,10 @@ class NovaSoundEngine(
                 buffers[NovaSoundEffect.MIC_ON] = synthesizeMicOn()
                 buffers[NovaSoundEffect.MIC_OFF] = synthesizeMicOff()
                 buffers[NovaSoundEffect.LISTENING] = synthesizeTone(540.0, 48, 0.16)
+                buffers[NovaSoundEffect.PROCESSING] = synthesizeTwoStage(460.0, 580.0, 55, 65, 0.22)
                 buffers[NovaSoundEffect.COMMAND_RECOGNIZED] = synthesizeClick(1080.0, 42, 0.34)
                 buffers[NovaSoundEffect.SUCCESS] = synthesizeTwoStage(523.25, 783.99, 95, 115, 0.38)
+                buffers[NovaSoundEffect.SNOOZE] = synthesizeSweep(540.0, 380.0, 130, 0.28)
                 buffers[NovaSoundEffect.WARNING] = synthesizeDoubleBeep(880.0, 85, 65, 0.55)
                 buffers[NovaSoundEffect.MAIN_ALARM] = synthesizeAlarmPattern(440.0, 660.0, 580, 0.72)
                 buffers[NovaSoundEffect.REPEAT_ALARM] = synthesizeRepeatPattern(520.0, 780.0, 680, 0.78)
@@ -68,8 +72,10 @@ class NovaSoundEngine(
                 NovaSoundEffect.MIC_ON -> synthesizeMicOn()
                 NovaSoundEffect.MIC_OFF -> synthesizeMicOff()
                 NovaSoundEffect.LISTENING -> synthesizeTone(540.0, 48, 0.16)
+                NovaSoundEffect.PROCESSING -> synthesizeTwoStage(460.0, 580.0, 55, 65, 0.22)
                 NovaSoundEffect.COMMAND_RECOGNIZED -> synthesizeClick(1080.0, 42, 0.34)
                 NovaSoundEffect.SUCCESS -> synthesizeTwoStage(523.25, 783.99, 95, 115, 0.38)
+                NovaSoundEffect.SNOOZE -> synthesizeSweep(540.0, 380.0, 130, 0.28)
                 NovaSoundEffect.WARNING -> synthesizeDoubleBeep(880.0, 85, 65, 0.55)
                 NovaSoundEffect.MAIN_ALARM -> synthesizeAlarmPattern(440.0, 660.0, 580, 0.72)
                 NovaSoundEffect.REPEAT_ALARM -> synthesizeRepeatPattern(520.0, 780.0, 680, 0.78)

@@ -49,7 +49,8 @@ class ReminderRepository(
         require(cleanTitle.isNotEmpty()) { "Reminder title cannot be blank." }
         require(scheduledAtMillis > nowMillis) { "Scheduled time must be in the future." }
 
-        val plan = ReminderScheduleCalculator.computeInitialPlan(scheduledAtMillis, nowMillis)
+        val preAlertMs = preferences.getPreAlertSeconds() * 1_000L
+        val plan = ReminderScheduleCalculator.computeInitialPlan(scheduledAtMillis, nowMillis, preAlertMs)
         val initialEntity = ReminderEntity(
             title = cleanTitle,
             scheduledAtMillis = scheduledAtMillis,
@@ -87,7 +88,8 @@ class ReminderRepository(
         notifications.cancelReminderNotification(id)
 
         val nextGen = existing.scheduleGeneration + 1L
-        val plan = ReminderScheduleCalculator.computeInitialPlan(scheduledAtMillis, nowMillis)
+        val preAlertMs = preferences.getPreAlertSeconds() * 1_000L
+        val plan = ReminderScheduleCalculator.computeInitialPlan(scheduledAtMillis, nowMillis, preAlertMs)
         val updated = existing.copy(
             title = cleanTitle,
             scheduledAtMillis = scheduledAtMillis,
@@ -129,7 +131,8 @@ class ReminderRepository(
                 )
             )
         } else {
-            val plan = ReminderScheduleCalculator.computeInitialPlan(existing.scheduledAtMillis, nowMillis)
+            val preAlertMs = preferences.getPreAlertSeconds() * 1_000L
+            val plan = ReminderScheduleCalculator.computeInitialPlan(existing.scheduledAtMillis, nowMillis, preAlertMs)
             val updated = existing.copy(
                 isEnabled = true,
                 repeatState = RepeatState.IDLE.name,
@@ -141,6 +144,44 @@ class ReminderRepository(
                 scheduler.schedule(id, nextGen, plan)
             }
         }
+    }
+
+    /**
+     * Snoozes an active/pending reminder by 5, 10, 15, 20, 25, or 30 minutes
+     * without duplicating the reminder row or losing its original title.
+     */
+    suspend fun snoozeReminder(
+        id: Long,
+        minutes: Int = 10,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Reminder? {
+        require(minutes in listOf(5, 10, 15, 20, 25, 30)) { "Snooze must be 5–30 minutes in 5m steps." }
+        val existing = dao.getById(id) ?: return null
+        if (existing.isCompleted) return null
+
+        scheduler.cancelAllForReminder(id)
+        notifications.cancelReminderNotification(id)
+        announcer.stop()
+        soundEngine.stop()
+        haptics.cancel()
+        NovaAlertService.stop(appContext)
+
+        val snoozeTargetMillis = nowMillis + minutes * 60_000L
+        val nextGen = existing.scheduleGeneration + 1L
+        val preAlertMs = preferences.getPreAlertSeconds() * 1_000L
+        val plan = ReminderScheduleCalculator.computeInitialPlan(snoozeTargetMillis, nowMillis, preAlertMs)
+        val updated = existing.copy(
+            isEnabled = true,
+            repeatState = RepeatState.SNOOZED.name,
+            nextAlertAtMillis = snoozeTargetMillis,
+            scheduleGeneration = nextGen
+        )
+        dao.update(updated)
+
+        if (preferences.isMasterEnabled()) {
+            scheduler.schedule(id, nextGen, plan)
+        }
+        return updated.toDomain()
     }
 
     suspend fun completeReminder(
@@ -207,7 +248,8 @@ class ReminderRepository(
         val active = dao.getAllActiveForScheduling()
         active.forEach { entity ->
             val domain = entity.toDomain()
-            val plan = ReminderScheduleCalculator.reconcilePlan(domain, nowMillis)
+            val preAlertMs = preferences.getPreAlertSeconds() * 1_000L
+            val plan = ReminderScheduleCalculator.reconcilePlan(domain, nowMillis, preAlertMs)
             if (plan != null) {
                 val nextGen = entity.scheduleGeneration + 1L
                 dao.update(

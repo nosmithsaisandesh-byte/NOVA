@@ -121,6 +121,8 @@ class ReminderScheduler(private val context: Context) {
     companion object {
         const val ACTION_TRIGGER_ALARM = "com.nosmith.nova.action.TRIGGER_ALARM"
         const val ACTION_COMPLETE_REMINDER = "com.nosmith.nova.action.COMPLETE_REMINDER"
+        const val ACTION_SNOOZE_5M = "com.nosmith.nova.action.SNOOZE_5M"
+        const val ACTION_TERMINATE_REMINDER = "com.nosmith.nova.action.TERMINATE_REMINDER"
         const val EXTRA_REMINDER_ID = "extra_reminder_id"
         const val EXTRA_GENERATION = "extra_generation"
         const val EXTRA_PHASE = "extra_phase"

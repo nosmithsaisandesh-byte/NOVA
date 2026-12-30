@@ -1,7 +1,12 @@
 package com.nosmith.nova.voice
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -9,6 +14,11 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
+import com.nosmith.nova.domain.intelligence.DetectedLanguageResult
+import com.nosmith.nova.domain.intelligence.NovaLanguageDetector
+import com.nosmith.nova.domain.model.NovaLanguage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,9 +31,14 @@ sealed interface SpeechState {
     data class Listening(
         val partialText: String = "",
         val rmsLevel: Float = 0f,
-        val isOnDevice: Boolean = true
+        val isOnDevice: Boolean = true,
+        val detectedLanguageLabel: String? = null
     ) : SpeechState
-    data class Result(val text: String, val isOnDevice: Boolean) : SpeechState
+    data class Result(
+        val text: String,
+        val isOnDevice: Boolean,
+        val detectedLanguage: DetectedLanguageResult? = null
+    ) : SpeechState
     data class Error(val code: Int, val message: String) : SpeechState
 }
 
@@ -43,38 +58,117 @@ class NovaSpeechEngine(private val context: Context) {
     private val _state = MutableStateFlow<SpeechState>(SpeechState.Idle)
     val state: StateFlow<SpeechState> = _state.asStateFlow()
 
-    fun startListening() {
+    private var activeLanguageTag: String? = null
+    private var activeBiasingStrings: List<String> = emptyList()
+    private val audioManager = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    private var focusRequest: AudioFocusRequest? = null
+    private var recoveryAttemptsForSession = 0
+
+    fun startListening(
+        languageTag: String? = activeLanguageTag,
+        biasingStrings: List<String> = activeBiasingStrings
+    ) {
+        activeLanguageTag = languageTag
+        activeBiasingStrings = biasingStrings
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            isSessionActive.set(false)
+            _state.value = SpeechState.Error(
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS,
+                "Microphone permission required."
+            )
+            return
+        }
         if (!isSessionActive.compareAndSet(false, true)) return
+        recoveryAttemptsForSession = 0
         val sessionId = sessionSeq.incrementAndGet()
-        startSession(sessionId, allowOnDevice = true)
+        requestVoiceAudioFocus()
+        startSession(
+            sessionId = sessionId,
+            allowOnDevice = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+            languageTag = languageTag,
+            biasingStrings = biasingStrings
+        )
     }
 
-    private fun startSession(sessionId: Long, allowOnDevice: Boolean) {
+    private fun requestVoiceAudioFocus() {
+        val am = audioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val req = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setAcceptsDelayedFocusGain(false)
+                .setOnAudioFocusChangeListener { change ->
+                    if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                        if (isSessionActive.get()) {
+                            stopListening()
+                        }
+                    }
+                }
+                .build()
+                .also { focusRequest = it }
+            runCatching { am.requestAudioFocus(req) }
+        } else {
+            @Suppress("DEPRECATION")
+            runCatching {
+                am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+            }
+        }
+    }
+
+    private fun abandonVoiceAudioFocus() {
+        val am = audioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            focusRequest?.let { runCatching { am.abandonAudioFocusRequest(it) } }
+        } else {
+            @Suppress("DEPRECATION")
+            runCatching { am.abandonAudioFocus(null) }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun createOnDeviceSafe(): SpeechRecognizer? {
+        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return null
+        return runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }.getOrNull()
+    }
+
+    private fun startSession(
+        sessionId: Long,
+        allowOnDevice: Boolean,
+        languageTag: String?,
+        biasingStrings: List<String>
+    ) {
         mainHandler.post {
-            if (sessionId != sessionSeq.get()) return@post
+            if (sessionId != sessionSeq.get()) {
+                isSessionActive.set(false)
+                return@post
+            }
             stopInternal()
 
-            val onDeviceAvailable = allowOnDevice &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
             val platformAvailable = SpeechRecognizer.isRecognitionAvailable(context)
+            val onDeviceInstance = if (allowOnDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                createOnDeviceSafe()
+            } else {
+                null
+            }
 
-            if (!platformAvailable && !onDeviceAvailable) {
+            if (!platformAvailable && onDeviceInstance == null) {
                 isSessionActive.set(false)
                 _state.value = SpeechState.Error(
                     code = SpeechRecognizer.ERROR_CLIENT,
-                    message = "No speech recognizer available on this device. Use manual entry."
+                    message = "No speech recognizer available on this device. Install Google Speech Services or use manual entry."
                 )
                 return@post
             }
 
-            val instance = if (onDeviceAvailable && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val instance = if (onDeviceInstance != null) {
                 usingOnDevice = true
-                runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }.getOrNull()
-                    ?: run {
-                        usingOnDevice = false
-                        SpeechRecognizer.createSpeechRecognizer(context)
-                    }
+                onDeviceInstance
             } else {
                 usingOnDevice = false
                 SpeechRecognizer.createSpeechRecognizer(context)
@@ -109,22 +203,60 @@ class NovaSpeechEngine(private val context: Context) {
                             error == SpeechRecognizer.ERROR_NETWORK ||
                             error == 12 || error == 13)
                     ) {
-                        // Fall back cleanly to standard recognizer with offline preference
-                        startSession(sessionId, allowOnDevice = false)
+                        startSession(
+                            sessionId = sessionId,
+                            allowOnDevice = false,
+                            languageTag = languageTag,
+                            biasingStrings = biasingStrings
+                        )
+                        return
+                    }
+                    // Bounded single recovery for transient recognizer busy/audio/server disconnect errors
+                    if ((error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                            error == SpeechRecognizer.ERROR_AUDIO ||
+                            error == SpeechRecognizer.ERROR_CLIENT) &&
+                        recoveryAttemptsForSession < 1 &&
+                        isSessionActive.get()
+                    ) {
+                        recoveryAttemptsForSession++
+                        mainHandler.postDelayed({
+                            if (sessionId == sessionSeq.get() && isSessionActive.get()) {
+                                startSession(
+                                    sessionId = sessionId,
+                                    allowOnDevice = false,
+                                    languageTag = languageTag,
+                                    biasingStrings = biasingStrings
+                                )
+                            }
+                        }, 320L)
                         return
                     }
                     isSessionActive.set(false)
-                    _state.value = SpeechState.Error(error, mapErrorMessage(error))
+                    abandonVoiceAudioFocus()
+                    _state.value = SpeechState.Error(error, mapErrorMessage(error, languageTag))
                 }
 
                 override fun onResults(results: Bundle?) {
                     if (sessionId != sessionSeq.get()) return
                     if (!deliveredForSession.compareAndSet(false, true)) return
                     isSessionActive.set(false)
+                    abandonVoiceAudioFocus()
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val best = matches?.firstOrNull()?.trim().orEmpty()
+                    val recognizerLang = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        results?.getString(SpeechRecognizer.DETECTED_LANGUAGE)
+                    } else {
+                        null
+                    }
+                    val explicitLang = NovaLanguage.entries.firstOrNull { it.tag == languageTag }
+                        ?: NovaLanguage.AUTO
                     if (best.isNotEmpty()) {
-                        _state.value = SpeechState.Result(best, usingOnDevice)
+                        val detected = NovaLanguageDetector.detect(
+                            transcript = best,
+                            recognizerDetectedTag = recognizerLang,
+                            explicitLanguage = explicitLang
+                        )
+                        _state.value = SpeechState.Result(best, usingOnDevice, detectedLanguage = detected)
                     } else {
                         _state.value = SpeechState.Error(
                             SpeechRecognizer.ERROR_NO_MATCH,
@@ -140,9 +272,24 @@ class NovaSpeechEngine(private val context: Context) {
                         ?.firstOrNull()
                         ?.trim()
                         .orEmpty()
+                    val recognizerLang = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        partialResults?.getString(SpeechRecognizer.DETECTED_LANGUAGE)
+                    } else {
+                        null
+                    }
+                    val explicitLang = NovaLanguage.entries.firstOrNull { it.tag == languageTag }
+                        ?: NovaLanguage.AUTO
                     val current = _state.value
                     if (current is SpeechState.Listening && partial.isNotEmpty()) {
-                        _state.value = current.copy(partialText = partial)
+                        val detected = NovaLanguageDetector.detect(
+                            transcript = partial,
+                            recognizerDetectedTag = recognizerLang,
+                            explicitLanguage = explicitLang
+                        )
+                        _state.value = current.copy(
+                            partialText = partial,
+                            detectedLanguageLabel = detected.displayLabel
+                        )
                     }
                 }
 
@@ -151,21 +298,49 @@ class NovaSpeechEngine(private val context: Context) {
 
             recognizer = instance
 
+            val effectiveLang = languageTag ?: Locale.getDefault().toLanguageTag()
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                if (languageTag != null) {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, effectiveLang)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, effectiveLang)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, effectiveLang)
+                    putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
+                    putStringArrayListExtra(
+                        RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES,
+                        arrayListOf("en-IN", "te-IN", "hi-IN")
+                    )
+                    putStringArrayListExtra(
+                        RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES,
+                        arrayListOf("en-IN", "te-IN", "hi-IN")
+                    )
+                } else {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, effectiveLang)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && biasingStrings.isNotEmpty()) {
+                    putStringArrayListExtra(
+                        RecognizerIntent.EXTRA_BIASING_STRINGS,
+                        ArrayList(biasingStrings.distinct())
+                    )
+                }
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, usingOnDevice)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             }
 
             _state.value = SpeechState.Listening(isOnDevice = usingOnDevice)
             runCatching { instance.startListening(intent) }.onFailure {
                 if (usingOnDevice && platformAvailable) {
-                    startSession(sessionId, allowOnDevice = false)
+                    startSession(
+                        sessionId = sessionId,
+                        allowOnDevice = false,
+                        languageTag = languageTag,
+                        biasingStrings = biasingStrings
+                    )
                 } else {
                     isSessionActive.set(false)
                     _state.value = SpeechState.Error(
@@ -179,6 +354,7 @@ class NovaSpeechEngine(private val context: Context) {
 
     fun stopListening() {
         isSessionActive.set(false)
+        abandonVoiceAudioFocus()
         mainHandler.post {
             runCatching { recognizer?.stopListening() }
         }
@@ -187,6 +363,7 @@ class NovaSpeechEngine(private val context: Context) {
     fun reset() {
         isSessionActive.set(false)
         sessionSeq.incrementAndGet()
+        abandonVoiceAudioFocus()
         mainHandler.post {
             stopInternal()
             _state.value = SpeechState.Idle
@@ -195,6 +372,8 @@ class NovaSpeechEngine(private val context: Context) {
 
     fun destroy() {
         isSessionActive.set(false)
+        sessionSeq.incrementAndGet()
+        abandonVoiceAudioFocus()
         mainHandler.post {
             stopInternal()
         }
@@ -206,14 +385,15 @@ class NovaSpeechEngine(private val context: Context) {
         recognizer = null
     }
 
-    private fun mapErrorMessage(code: Int): String = when (code) {
-        SpeechRecognizer.ERROR_AUDIO -> "Audio capture error."
+    private fun mapErrorMessage(code: Int, languageTag: String?): String = when (code) {
+        SpeechRecognizer.ERROR_AUDIO -> "Microphone audio capture error."
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission required."
         SpeechRecognizer.ERROR_NETWORK,
-        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Offline recognizer unavailable; network recognizer failed."
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Network recognizer error. Install offline language pack or retry."
         SpeechRecognizer.ERROR_NO_MATCH -> "Could not understand command. Retry or enter manually."
-        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Recognizer busy. Try again."
-        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected."
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech recognizer busy. Tap orb to retry."
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected. Tap orb and speak clearly."
+        12, 13 -> "Speech pack for ${languageTag ?: "selected language"} is not installed. Download it in system Speech Settings."
         else -> "Speech recognition error ($code)."
     }
 }

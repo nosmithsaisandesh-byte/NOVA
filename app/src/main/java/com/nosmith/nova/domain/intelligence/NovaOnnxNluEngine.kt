@@ -255,6 +255,7 @@ class NovaOnnxNluEngine(context: Context) {
             val assistantTask = lowerTask
                 .replace(Regex("""\bmy\b""", RegexOption.IGNORE_CASE), "your")
                 .replace(Regex("""\bmine\b""", RegexOption.IGNORE_CASE), "yours")
+                .replace(Regex("""\bi\b""", RegexOption.IGNORE_CASE), "you")
             val timeSuffix = if (formattedTime != null) " at $formattedTime" else ""
             val capAssistantTask = assistantTask.replaceFirstChar {
                 if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString()

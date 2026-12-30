@@ -17,19 +17,23 @@ data class ScheduledAlarmPlan(
 
 /**
  * Pure, deterministic scheduling math for NOVA's reminder lifecycle:
- * preAlertAt = scheduledAt - 15_000
+ * preAlertAt = scheduledAt - preAlertOffsetMillis (default 10s, customizable 3s..60s)
  * mainAlertAt = scheduledAt
  * repeatAt = anchor + 120_000 (every 2 minutes until DONE or TERMINATE)
  */
 object ReminderScheduleCalculator {
-    const val PRE_ALERT_OFFSET_MILLIS: Long = 15_000L
+    const val PRE_ALERT_OFFSET_MILLIS: Long = 10_000L
+    const val MIN_PRE_ALERT_OFFSET_MILLIS: Long = 3_000L
+    const val MAX_PRE_ALERT_OFFSET_MILLIS: Long = 60_000L
     const val REPEAT_INTERVAL_MILLIS: Long = 120_000L
 
     fun computeInitialPlan(
         scheduledAtMillis: Long,
-        nowMillis: Long
+        nowMillis: Long,
+        preAlertOffsetMillis: Long = PRE_ALERT_OFFSET_MILLIS
     ): ScheduledAlarmPlan {
-        val preAlertAt = scheduledAtMillis - PRE_ALERT_OFFSET_MILLIS
+        val clampedOffset = preAlertOffsetMillis.coerceIn(MIN_PRE_ALERT_OFFSET_MILLIS, MAX_PRE_ALERT_OFFSET_MILLIS)
+        val preAlertAt = scheduledAtMillis - clampedOffset
         return when {
             preAlertAt > nowMillis -> ScheduledAlarmPlan(
                 phase = AlarmPhase.PRE_ALERT,
@@ -79,14 +83,16 @@ object ReminderScheduleCalculator {
 
     fun reconcilePlan(
         reminder: Reminder,
-        nowMillis: Long
+        nowMillis: Long,
+        preAlertOffsetMillis: Long = PRE_ALERT_OFFSET_MILLIS
     ): ScheduledAlarmPlan? {
         if (reminder.isCompleted || !reminder.isEnabled || reminder.repeatState == RepeatState.COMPLETED) {
             return null
         }
 
+        val clampedOffset = preAlertOffsetMillis.coerceIn(MIN_PRE_ALERT_OFFSET_MILLIS, MAX_PRE_ALERT_OFFSET_MILLIS)
         val scheduledAt = reminder.scheduledAtMillis
-        val preAlertAt = scheduledAt - PRE_ALERT_OFFSET_MILLIS
+        val preAlertAt = scheduledAt - clampedOffset
 
         return when (reminder.repeatState) {
             RepeatState.IDLE -> {
@@ -97,16 +103,28 @@ object ReminderScheduleCalculator {
                         nextRepeatState = RepeatState.IDLE
                     )
                 } else {
-                    computeInitialPlan(scheduledAt, nowMillis)
+                    computeInitialPlan(scheduledAt, nowMillis, clampedOffset)
                 }
             }
             RepeatState.PRE_ALERT -> computePlanAfterPreAlert(scheduledAt, nowMillis)
             RepeatState.ALERTING, RepeatState.REPEATING -> {
                 if (nowMillis < scheduledAt) {
-                    computeInitialPlan(scheduledAt, nowMillis)
+                    computeInitialPlan(scheduledAt, nowMillis, clampedOffset)
                 } else {
                     val lastFiredOrScheduled = (reminder.nextAlertAtMillis ?: (scheduledAt + REPEAT_INTERVAL_MILLIS)) - REPEAT_INTERVAL_MILLIS
                     computeNextRepeatPlan(maxOf(scheduledAt, lastFiredOrScheduled), nowMillis)
+                }
+            }
+            RepeatState.SNOOZED -> {
+                val target = reminder.nextAlertAtMillis ?: (nowMillis + 1_000L)
+                if (nowMillis >= target) {
+                    ScheduledAlarmPlan(
+                        phase = AlarmPhase.MAIN_ALERT,
+                        triggerAtMillis = nowMillis + 1_000L,
+                        nextRepeatState = RepeatState.SNOOZED
+                    )
+                } else {
+                    computeInitialPlan(target, nowMillis, clampedOffset).copy(nextRepeatState = RepeatState.SNOOZED)
                 }
             }
             RepeatState.PAUSED, RepeatState.COMPLETED -> null
