@@ -291,7 +291,7 @@ class NovaVoiceInteractionSession(context: Context) :
 
                         LaunchedEffect(summonToken) {
                             isSummoning = true
-                            delay(2000L)
+                            delay(850L)
                             isSummoning = false
                         }
 
@@ -413,7 +413,7 @@ class NovaVoiceInteractionSession(context: Context) :
                                     eyeShape = eyeShape,
                                     blinkCadence = blinkCadence,
                                     partialText = partialText,
-                                    playSummonRingsOnMount = true,
+                                    playSummonRingsOnMount = false,
                                     onClick = {
                                         if (speechState is SpeechState.Listening) {
                                             speechEngine.stopListening()

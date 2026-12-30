@@ -310,16 +310,19 @@ fun NovaVoiceOrb(
     }
 
     LaunchedEffect(playSummonRingsOnMount, reducedMotion) {
-        if (playSummonRingsOnMount && !reducedMotion) {
+        if (playSummonRingsOnMount && !reducedMotion && orbState != NovaOrbState.SUMMONING) {
             summonRings.snapTo(0f)
-            summonRings.animateTo(1f, tween(motionConfig.scaleDuration(680), easing = FastOutSlowInEasing))
-        } else {
+            summonRings.animateTo(
+                1f,
+                tween(motionConfig.scaleDuration(820), easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+            )
+        } else if (!playSummonRingsOnMount && orbState != NovaOrbState.SUMMONING) {
             summonRings.snapTo(1f)
         }
     }
 
     LaunchedEffect(orbState, reducedMotion) {
-        if (!reducedMotion && (orbState == NovaOrbState.SUMMONING || orbState == NovaOrbState.PROCESSING || orbState == NovaOrbState.ERROR || orbState == NovaOrbState.SUCCESS)) {
+        if (!reducedMotion && (orbState == NovaOrbState.PROCESSING || orbState == NovaOrbState.ERROR || orbState == NovaOrbState.SUCCESS)) {
             glitchPulse.snapTo(1f)
             glitchPulse.animateTo(0f, tween(160, easing = FastOutSlowInEasing))
         } else {
@@ -327,14 +330,28 @@ fun NovaVoiceOrb(
         }
         when (orbState) {
             NovaOrbState.SUMMONING -> {
-                smileMorph.animateTo(0f, tween(140))
-                stateScale.snapTo(if (reducedMotion) 0.94f else 0.35f)
-                stateAlpha.snapTo(0.2f)
-                stateAlpha.animateTo(1f, tween(motionConfig.scaleDuration(180)))
-                stateScale.animateTo(1f, NovaMotion.snappySpring())
-                if (!reducedMotion) {
+                smileMorph.snapTo(0f)
+                if (reducedMotion) {
+                    stateScale.snapTo(1f)
+                    stateAlpha.snapTo(1f)
+                    summonRings.snapTo(1f)
+                } else {
+                    stateScale.snapTo(0.62f)
+                    stateAlpha.snapTo(0.15f)
                     summonRings.snapTo(0f)
-                    summonRings.animateTo(1f, tween(motionConfig.scaleDuration(680), easing = FastOutSlowInEasing))
+                    coroutineScope {
+                        launch { stateAlpha.animateTo(1f, tween(motionConfig.scaleDuration(240), easing = FastOutSlowInEasing)) }
+                        launch { stateScale.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 200f)) }
+                        launch {
+                            summonRings.animateTo(
+                                1f,
+                                tween(
+                                    motionConfig.scaleDuration(820),
+                                    easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                                )
+                            )
+                        }
+                    }
                 }
             }
             NovaOrbState.SUCCESS -> {
