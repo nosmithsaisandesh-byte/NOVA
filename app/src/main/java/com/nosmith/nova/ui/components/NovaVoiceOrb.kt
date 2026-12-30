@@ -431,20 +431,26 @@ fun NovaVoiceOrb(
                 else -> baseR * (1f + breathDelta)
             }
 
-            // Transient intro-only 3D collapse rings (drawn ONLY while summonRings < 0.96f)
+            // ThinkingOrb-inspired gravitational starting animation + touch gravity satellites
             val sr = summonRings.value
-            if (!reducedMotion && sr < 0.96f) {
-                drawTransientSummonRings(
+            if (!reducedMotion && (sr < 0.98f || isTouching)) {
+                drawThinkingOrbGravitySummon(
                     center = center,
                     sphereR = radius,
                     progress = sr,
+                    gravityX = if (isTouching) touchGazeX else 0f,
+                    gravityY = if (isTouching) touchGazeY else 0f,
+                    isTouching = isTouching,
+                    drift = drift,
                     accent = accent,
+                    accentGlow = NovaColors.AccentGlow,
                     white = white
                 )
             }
 
             // Core 3D dimensional sphere matching reference
-            val sphereReveal = if (sr < 0.96f) (sr * 1.15f).coerceIn(0.15f, 1f) else 1f
+            val sphereReveal = if (sr < 0.96f) (0.20f + 0.80f * sr).coerceIn(0.20f, 1f) else 1f
+            val wakeEyeScale = if (sr < 0.96f) (sr * 1.15f).coerceIn(0.08f, 1f) else 1f
             drawDimensionalSphere(
                 center = center,
                 radius = radius * sphereReveal,
@@ -458,8 +464,8 @@ fun NovaVoiceOrb(
                 accent = accent,
                 deep = deep,
                 white = white,
-                blinkOpenLeft = blinkOpenLeft.value,
-                blinkOpenRight = blinkOpenRight.value,
+                blinkOpenLeft = blinkOpenLeft.value * wakeEyeScale,
+                blinkOpenRight = blinkOpenRight.value * wakeEyeScale,
                 gazeX = smoothGazeX,
                 gazeY = smoothGazeY,
                 gazeVelX = if (reducedMotion) 0f else gazeVelX,
@@ -1311,47 +1317,62 @@ private fun DrawScope.drawHolographicScanlines(
     }
 }
 
-private fun DrawScope.drawTransientSummonRings(
+private fun DrawScope.drawThinkingOrbGravitySummon(
     center: Offset,
     sphereR: Float,
     progress: Float,
+    gravityX: Float,
+    gravityY: Float,
+    isTouching: Boolean,
+    drift: Float,
     accent: Color,
+    accentGlow: Color,
     white: Color
 ) {
-    val ringAlpha = (1f - progress) * 0.88f
-    val focal = sphereR * 3.4f
-    val accel = progress * progress * 8.5f
-    val ringTilts = listOf(
-        Triple(sphereR * (1.46f - 0.52f * progress), 0.95f + accel * 0.6f, 0.45f + accel * 0.4f),
-        Triple(sphereR * (1.32f - 0.40f * progress), -0.75f - accel * 0.5f, 1.10f + accel * 0.7f),
-        Triple(sphereR * (1.20f - 0.28f * progress), 0.35f + accel * 0.8f, -0.85f + accel * 0.5f)
+    val satCount = 8
+    val inv = (1f - progress).coerceIn(0f, 1f)
+    val baseAlpha = if (isTouching) 0.78f else (inv * 0.95f).coerceIn(0f, 0.95f)
+    val gWell = Offset(
+        center.x + gravityX * sphereR * 1.35f,
+        center.y + gravityY * sphereR * 1.35f
     )
-    ringTilts.forEachIndexed { idx, (r, tx, ty) ->
-        val cosX = cos(tx); val sinX = sin(tx)
-        val cosY = cos(ty); val sinY = sin(ty)
-        val cosZ = cos(accel); val sinZ = sin(accel)
-        var prev: Offset? = null
-        for (s in 0..40) {
-            val theta = (s / 40f) * (2f * PI.toFloat())
-            val x0 = r * cos(theta)
-            val y0 = r * sin(theta)
-            val x1 = x0 * cosZ - y0 * sinZ
-            val y1 = x0 * sinZ + y0 * cosZ
-            val y2 = y1 * cosX
-            val z2 = y1 * sinX
-            val x3 = x1 * cosY + z2 * sinY
-            val z3 = -x1 * sinY + z2 * cosY
-            val sc = focal / (focal - z3)
-            val pt = Offset(center.x + x3 * sc, center.y + y2 * sc)
-            if (prev != null) {
-                drawLine(
-                    color = (if (idx == 1) white else accent).copy(alpha = ringAlpha),
-                    start = prev!!,
-                    end = pt,
-                    strokeWidth = 1.6.dp.toPx()
-                )
-            }
-            prev = pt
+
+    for (i in 0 until satCount) {
+        val orbitMul = 1f + (i % 3) * 0.24f
+        val startAngle = (i.toFloat() / satCount) * (2f * PI.toFloat())
+        // Keplerian acceleration as satellites spiral inward
+        val keplerAngle = startAngle + progress * progress * (5.2f + i * 0.45f) + drift * 0.8f
+        val r = if (isTouching) {
+            sphereR * (1.18f + (i % 3) * 0.14f)
+        } else {
+            sphereR * (0.92f + inv * inv * 1.55f * orbitMul)
         }
+        val rawPt = Offset(center.x + cos(keplerAngle) * r, center.y + sin(keplerAngle) * r)
+        // Gravitational pull toward pointer/touch
+        val pull = if (isTouching) 0.28f else 0f
+        val pt = Offset(
+            rawPt.x + (gWell.x - rawPt.x) * pull,
+            rawPt.y + (gWell.y - rawPt.y) * pull
+        )
+
+        // Velocity trail behind each orbiting gravity node
+        for (t in 3 downTo 1) {
+            val trailAngle = keplerAngle - t * (0.14f + progress * 0.18f)
+            val trailR = r + t * sphereR * 0.04f * inv
+            val trPt = Offset(center.x + cos(trailAngle) * trailR, center.y + sin(trailAngle) * trailR)
+            drawCircle(
+                color = (if (i % 2 == 0) accentGlow else accent).copy(alpha = baseAlpha * (0.28f - t * 0.07f)),
+                radius = (2.6f - t * 0.4f).dp.toPx(),
+                center = trPt
+            )
+        }
+
+        // Core gravity satellite
+        val satR = (3.2f + (i % 2) * 1.2f).dp.toPx()
+        drawCircle(
+            color = (if (i % 3 == 0) white else accentGlow).copy(alpha = baseAlpha),
+            radius = satR,
+            center = pt
+        )
     }
 }

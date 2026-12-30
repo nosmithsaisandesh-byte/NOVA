@@ -211,7 +211,7 @@ object NovaIntelligenceEngine {
 
         val wakeMatch = dynamicWakePrefix.find(trimmed)
         val extractedWake = wakeMatch?.value?.trim()?.ifEmpty { null }
-        val withoutWake = trimmed.replace(dynamicWakePrefix, "").trim()
+        val withoutWake = normalizeMultilingualPhrasing(trimmed.replace(dynamicWakePrefix, "").trim())
         val validContext = activeContext?.takeUnless { it.isExpired(nowMillis) }
 
         // Handle active multi-turn follow-up or correction first if applicable
@@ -296,6 +296,21 @@ object NovaIntelligenceEngine {
                 )
             )
         }
+    }
+
+    private fun normalizeMultilingualPhrasing(raw: String): String {
+        return raw
+            .replace(Regex("""\b(?:repu\s+udayam|kal\s+subah)\b""", RegexOption.IGNORE_CASE), "tomorrow morning")
+            .replace(Regex("""\b(?:repu\s+sayantram|kal\s+shaam)\b""", RegexOption.IGNORE_CASE), "tomorrow evening")
+            .replace(Regex("""\b(?:repu|kal)\b""", RegexOption.IGNORE_CASE), "tomorrow")
+            .replace(Regex("""\b(?:ee\s+roju|aaj)\b""", RegexOption.IGNORE_CASE), "today")
+            .replace(Regex("""\b(?:udayam|subah)\b""", RegexOption.IGNORE_CASE), "morning")
+            .replace(Regex("""\b(?:sayantram|shaam)\b""", RegexOption.IGNORE_CASE), "evening")
+            .replace(Regex("""\b(?:ratri|raat)\b""", RegexOption.IGNORE_CASE), "night")
+            .replace(Regex("""\b(\d{1,2}(?::\d{2})?)\s*(?:baje|ki)\b""", RegexOption.IGNORE_CASE), "at $1")
+            .replace(Regex("""\b(?:gurtu\s+chey(?:yi)?|gurthu\s+chey(?:yi)?|yaad\s+dila(?:na|dena)?|yaad\s+karo)\b""", RegexOption.IGNORE_CASE), "remind me")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
     }
 
     private fun handleFollowUp(

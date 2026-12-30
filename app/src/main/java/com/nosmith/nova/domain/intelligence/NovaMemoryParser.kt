@@ -55,7 +55,7 @@ object NovaMemoryParser {
     )
 
     private val TELUGU_RETRIEVE_REGEX = Regex(
-        """^\s*(?:నా\s+)?(.+?)\s+ఎక్కడ\s+(?:ఉంది|ఉన్నాయి|పెట్టాను)\s*\??\s*$""",
+        """^\s*(?:నా\s+|naa?\s+)?(.+?)\s+(?:ఎక్కడ\s+(?:ఉంది|ఉన్నాయి|పెట్టాను)|ekkada\s+(?:undi|unnayi|pettanu)|kahan\s+(?:hai|hain|rakha))\s*\??\s*$""",
         RegexOption.IGNORE_CASE
     )
 
@@ -189,7 +189,7 @@ object NovaMemoryParser {
 
     private fun cleanSubject(raw: String): String =
         raw.trim()
-            .replace(Regex("""^(?:my|the|a|an|where)\s+""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^(?:my|the|a|an|where|naa?|mera|meri|mere)\s+""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""\s+(?:is|are)$""", RegexOption.IGNORE_CASE), "")
             .trim()
 

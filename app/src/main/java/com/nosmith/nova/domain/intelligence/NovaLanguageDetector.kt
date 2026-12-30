@@ -97,6 +97,30 @@ object NovaLanguageDetector {
             )
         }
         if (counts.latin > 0) {
+            val lowerTokens = transcript.lowercase()
+                .split(Regex("""[^\p{L}\p{N}]+"""))
+                .filter { it.isNotBlank() }
+                .toSet()
+            val teluguHits = lowerTokens.count { it in TELUGU_ROMAN_TOKENS }
+            val hindiHits = lowerTokens.count { it in HINDI_ROMAN_TOKENS }
+            if (teluguHits >= 1 && teluguHits >= hindiHits) {
+                return DetectedLanguageResult(
+                    language = NovaLanguage.TE_IN,
+                    languageTag = "te-IN",
+                    displayLabel = "Telugu + English (Tenglish)",
+                    isMixed = true,
+                    source = DetectionSource.TRANSCRIPT_SCRIPT
+                )
+            }
+            if (hindiHits >= 1) {
+                return DetectedLanguageResult(
+                    language = NovaLanguage.HI_IN,
+                    languageTag = "hi-IN",
+                    displayLabel = "Hindi + English (Hinglish)",
+                    isMixed = true,
+                    source = DetectionSource.TRANSCRIPT_SCRIPT
+                )
+            }
             val words = transcript.trim().split(Regex("""\s+""")).count { it.isNotBlank() }
             if (words <= 2) {
                 return DetectedLanguageResult(
@@ -124,6 +148,16 @@ object NovaLanguageDetector {
             source = DetectionSource.AMBIGUOUS_SHORT
         )
     }
+
+    private val TELUGU_ROMAN_TOKENS = setOf(
+        "repu", "udayam", "sayantram", "ratri", "gurtu", "gurthu", "chey", "cheyyi",
+        "ekkada", "undi", "unnayi", "naku", "naa", "roju", "marchipokunda", "pettu", "pettali"
+    )
+
+    private val HINDI_ROMAN_TOKENS = setOf(
+        "kal", "aaj", "subah", "shaam", "raat", "baje", "yaad", "dilana", "dila",
+        "mujhe", "mera", "meri", "mere", "kahan", "hai", "hain", "karo", "rakh"
+    )
 
     private fun mapTag(tag: String): NovaLanguage? {
         val lower = tag.lowercase()
