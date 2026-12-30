@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
             val assistantSetupDismissed by viewModel.assistantSetupDismissed.collectAsStateWithLifecycle()
             val preAlertSeconds by viewModel.preAlertSeconds.collectAsStateWithLifecycle()
             val memories by viewModel.memories.collectAsStateWithLifecycle()
+            val archivedMemories by viewModel.archivedMemories.collectAsStateWithLifecycle()
 
             NovaTheme(
                 preset = themePreset,
@@ -216,8 +217,11 @@ class MainActivity : ComponentActivity() {
                         preAlertSeconds = preAlertSeconds,
                         onSelectPreAlertSeconds = viewModel::setPreAlertSeconds,
                         memories = memories,
+                        archivedMemories = archivedMemories,
                         onSaveMemory = viewModel::saveManualMemory,
                         onUpdateMemory = viewModel::updateManualMemory,
+                        onArchiveMemory = viewModel::archiveMemory,
+                        onRestoreMemory = viewModel::restoreMemory,
                         onDeleteMemory = viewModel::deleteMemory,
                         onClearAllMemories = viewModel::clearAllMemories
                     )

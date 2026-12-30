@@ -76,6 +76,8 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     val preAlertSeconds: StateFlow<Int> = preferences.preAlertSeconds
     val memories: StateFlow<List<com.nosmith.nova.data.db.MemoryEntity>> = app.memoryRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+    val archivedMemories: StateFlow<List<com.nosmith.nova.data.db.MemoryEntity>> = app.memoryRepository.observeArchived()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
     val speechState: StateFlow<SpeechState> = speechEngine.state
 
     private val _isVoiceOverlayVisible = MutableStateFlow(false)
@@ -747,25 +749,40 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         preferences.setPreAlertSeconds(seconds)
     }
 
-    fun saveManualMemory(subject: String, content: String) {
+    fun saveManualMemory(subject: String, content: String, category: String? = null) {
         viewModelScope.launch {
             val verb = if (subject.trim().endsWith("s") && !subject.trim().endsWith("ss")) "are" else "is"
             val normContent = com.nosmith.nova.domain.intelligence.NovaMemoryParser.normalizeToUserPerspective(content)
             val statement = "Your ${subject.trim()} $verb $normContent."
-            app.memoryRepository.saveOrUpdate(subject, normContent, statement)
+            app.memoryRepository.saveOrUpdate(subject, normContent, statement, category = category)
             haptics.pulseSuccess()
             pushToast("SAVED: ${subject.uppercase()}")
         }
     }
 
-    fun updateManualMemory(id: Long, subject: String, content: String) {
+    fun updateManualMemory(id: Long, subject: String, content: String, category: String? = null) {
         viewModelScope.launch {
             val verb = if (subject.trim().endsWith("s") && !subject.trim().endsWith("ss")) "are" else "is"
             val normContent = com.nosmith.nova.domain.intelligence.NovaMemoryParser.normalizeToUserPerspective(content)
             val statement = "Your ${subject.trim()} $verb $normContent."
-            app.memoryRepository.updateById(id, subject, normContent, statement)
+            app.memoryRepository.updateById(id, subject, normContent, statement, category = category)
             haptics.pulseSuccess()
-            pushToast("UPDATED MEMORY: ${subject.uppercase()}")
+            pushToast("MEMORY UPDATED.")
+        }
+    }
+
+    fun archiveMemory(id: Long) {
+        viewModelScope.launch {
+            app.memoryRepository.setArchived(id, true)
+            haptics.pulseButtonPress()
+        }
+    }
+
+    fun restoreMemory(id: Long) {
+        viewModelScope.launch {
+            app.memoryRepository.setArchived(id, false)
+            haptics.pulseSuccess()
+            pushToast("MEMORY RESTORED")
         }
     }
 
@@ -773,7 +790,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             if (app.memoryRepository.deleteById(id)) {
                 haptics.pulseButtonPress()
-                pushToast("MEMORY DELETED")
+                pushToast("MEMORY DELETED.")
             }
         }
     }
@@ -798,7 +815,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                         fullStatement = cmd.normalizedStatement
                     )
                     val msg = if (res is com.nosmith.nova.data.repository.MemorySaveResult.Updated) {
-                        "Updated."
+                        "Memory updated."
                     } else {
                         "Saved."
                     }
@@ -826,7 +843,7 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
                 com.nosmith.nova.domain.intelligence.MemoryIntentType.DELETE -> {
                     val deleted = app.memoryRepository.deleteByQuery(cmd.subject)
                     val msg = if (deleted != null) {
-                        "Deleted memory for ${deleted.subjectDisplay}."
+                        "Memory deleted."
                     } else {
                         "No saved memory found for ${cmd.subject}."
                     }

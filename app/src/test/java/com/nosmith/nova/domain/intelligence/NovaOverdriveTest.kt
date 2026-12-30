@@ -242,8 +242,8 @@ class NovaOverdriveTest {
 
     @Test
     fun `personalisation enums and 8 orb states resolve cleanly`() {
-        assertEquals(NovaOrbStyle.PLASMA, NovaOrbStyle.fromName("PLASMA"))
-        assertEquals(NovaOrbStyle.LIQUID_CORE, NovaOrbStyle.fromName("invalid"))
+        assertEquals(NovaOrbStyle.ORGANIC, NovaOrbStyle.fromName("PLASMA"))
+        assertEquals(NovaOrbStyle.CLASSIC, NovaOrbStyle.fromName("invalid"))
         assertEquals(NovaAmbientMode.DYNAMIC, NovaAmbientMode.fromName("DYNAMIC"))
         assertEquals(NovaHapticPreset.SUBTLE, NovaHapticPreset.fromName("SUBTLE"))
         assertEquals(NovaSfxPreset.MINIMAL, NovaSfxPreset.fromName("MINIMAL"))

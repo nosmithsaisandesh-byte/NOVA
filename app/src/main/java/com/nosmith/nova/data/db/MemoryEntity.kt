@@ -17,5 +17,7 @@ data class MemoryEntity(
     val fullStatement: String,
     val keywords: String,
     val createdAtMillis: Long,
-    val updatedAtMillis: Long
+    val updatedAtMillis: Long,
+    val category: String = "PERSONAL",
+    val isArchived: Boolean = false
 )

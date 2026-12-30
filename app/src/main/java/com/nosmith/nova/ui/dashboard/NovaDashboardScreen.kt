@@ -99,7 +99,7 @@ fun NovaDashboardScreen(
     assistantName: String = "NOVA",
     wakePhrase: String = "Hey NOVA",
     detectedLanguageLabel: String? = null,
-    orbStyle: com.nosmith.nova.domain.model.NovaOrbStyle = com.nosmith.nova.domain.model.NovaOrbStyle.LIQUID_CORE,
+    orbStyle: com.nosmith.nova.domain.model.NovaOrbStyle = com.nosmith.nova.domain.model.NovaOrbStyle.CLASSIC,
     orbScale: Float = 1.0f,
     orbGlowStrength: Float = 1.0f,
     compactVoiceLayout: Boolean = false,

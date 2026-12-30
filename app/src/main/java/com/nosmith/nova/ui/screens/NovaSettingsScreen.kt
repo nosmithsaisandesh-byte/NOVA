@@ -129,7 +129,7 @@ fun NovaSettingsScreen(
     onToggleDarkGraphiteSurface: (Boolean) -> Unit = {},
     onResetTheme: () -> Unit = {},
     onSelectWakeSensitivity: (NovaWakeSensitivity) -> Unit = {},
-    orbStyle: NovaOrbStyle = NovaOrbStyle.LIQUID_CORE,
+    orbStyle: NovaOrbStyle = NovaOrbStyle.CLASSIC,
     orbScale: Float = 1.0f,
     orbGlowStrength: Float = 1.0f,
     motionIntensity: NovaMotionIntensity = NovaMotionIntensity.BALANCED,

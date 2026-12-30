@@ -36,14 +36,21 @@ enum class NovaWakeSensitivity(val displayName: String, val minConfidence: Float
 }
 
 enum class NovaOrbStyle(val displayName: String) {
-    LIQUID_CORE("Liquid Core"),
-    PLASMA("Plasma"),
-    GLASS("Glass"),
-    MINIMAL_PULSE("Minimal Pulse");
+    CLASSIC("Classic"),
+    CYBERPUNK("Cyberpunk"),
+    ORGANIC("Organic"),
+    HOLOGRAPHIC("Holographic"),
+    MINIMAL("Minimal");
 
     companion object {
-        fun fromName(raw: String?): NovaOrbStyle =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: LIQUID_CORE
+        fun fromName(raw: String?): NovaOrbStyle = when (raw?.uppercase()) {
+            "CLASSIC", "LIQUID_CORE" -> CLASSIC
+            "CYBERPUNK" -> CYBERPUNK
+            "ORGANIC", "PLASMA" -> ORGANIC
+            "HOLOGRAPHIC", "GLASS" -> HOLOGRAPHIC
+            "MINIMAL", "MINIMAL_PULSE" -> MINIMAL
+            else -> CLASSIC
+        }
     }
 }
 

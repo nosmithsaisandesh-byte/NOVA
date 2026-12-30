@@ -143,7 +143,7 @@ fun NovaAppShell(
     onResetTheme: () -> Unit = {},
     onSelectWakeSensitivity: (com.nosmith.nova.domain.model.NovaWakeSensitivity) -> Unit = {},
     detectedLanguageLabel: String? = null,
-    orbStyle: com.nosmith.nova.domain.model.NovaOrbStyle = com.nosmith.nova.domain.model.NovaOrbStyle.LIQUID_CORE,
+    orbStyle: com.nosmith.nova.domain.model.NovaOrbStyle = com.nosmith.nova.domain.model.NovaOrbStyle.CLASSIC,
     orbScale: Float = 1.0f,
     orbGlowStrength: Float = 1.0f,
     motionIntensity: com.nosmith.nova.domain.model.NovaMotionIntensity = com.nosmith.nova.domain.model.NovaMotionIntensity.BALANCED,
@@ -169,8 +169,11 @@ fun NovaAppShell(
     preAlertSeconds: Int = 10,
     onSelectPreAlertSeconds: (Int) -> Unit = {},
     memories: List<com.nosmith.nova.data.db.MemoryEntity> = emptyList(),
-    onSaveMemory: (String, String) -> Unit = { _, _ -> },
-    onUpdateMemory: (Long, String, String) -> Unit = { _, _, _ -> },
+    archivedMemories: List<com.nosmith.nova.data.db.MemoryEntity> = emptyList(),
+    onSaveMemory: (String, String, String?) -> Unit = { _, _, _ -> },
+    onUpdateMemory: (Long, String, String, String?) -> Unit = { _, _, _, _ -> },
+    onArchiveMemory: (Long) -> Unit = {},
+    onRestoreMemory: (Long) -> Unit = {},
     onDeleteMemory: (Long) -> Unit = {},
     onClearAllMemories: () -> Unit = {}
 ) {
@@ -339,8 +342,11 @@ fun NovaAppShell(
 
                             2 -> NovaMemoryScreen(
                                 memories = memories,
+                                archivedMemories = archivedMemories,
                                 onSaveMemory = onSaveMemory,
                                 onUpdateMemory = onUpdateMemory,
+                                onArchiveMemory = onArchiveMemory,
+                                onRestoreMemory = onRestoreMemory,
                                 onDeleteMemory = onDeleteMemory,
                                 onClearAll = onClearAllMemories
                             )

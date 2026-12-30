@@ -112,7 +112,7 @@ class NovaPreferences(context: Context) {
     val wakeSensitivity: StateFlow<NovaWakeSensitivity> = _wakeSensitivity.asStateFlow()
 
     private val _orbStyle = MutableStateFlow(
-        NovaOrbStyle.fromName(prefs.getString(KEY_ORB_STYLE, NovaOrbStyle.LIQUID_CORE.name))
+        NovaOrbStyle.fromName(prefs.getString(KEY_ORB_STYLE, NovaOrbStyle.CLASSIC.name))
     )
     val orbStyle: StateFlow<NovaOrbStyle> = _orbStyle.asStateFlow()
 
@@ -410,7 +410,7 @@ class NovaPreferences(context: Context) {
     fun resetPersonalisation() {
         resetTheme()
         prefs.edit()
-            .putString(KEY_ORB_STYLE, NovaOrbStyle.LIQUID_CORE.name)
+            .putString(KEY_ORB_STYLE, NovaOrbStyle.CLASSIC.name)
             .putFloat(KEY_ORB_SCALE, 1.0f)
             .putFloat(KEY_ORB_GLOW, 1.0f)
             .putString(KEY_MOTION_INTENSITY, NovaMotionIntensity.BALANCED.name)
@@ -420,7 +420,7 @@ class NovaPreferences(context: Context) {
             .putBoolean(KEY_BATTERY_FRIENDLY, false)
             .putBoolean(KEY_COMPACT_VOICE_LAYOUT, false)
             .apply()
-        _orbStyle.value = NovaOrbStyle.LIQUID_CORE
+        _orbStyle.value = NovaOrbStyle.CLASSIC
         _orbScale.value = 1.0f
         _orbGlowStrength.value = 1.0f
         _motionIntensity.value = NovaMotionIntensity.BALANCED
@@ -453,7 +453,7 @@ class NovaPreferences(context: Context) {
         _customAccentArgb.value = NovaThemePreset.NOSMITH_RED.primaryArgb
         _darkGraphiteSurface.value = false
         _wakeSensitivity.value = NovaWakeSensitivity.BALANCED
-        _orbStyle.value = NovaOrbStyle.LIQUID_CORE
+        _orbStyle.value = NovaOrbStyle.CLASSIC
         _orbScale.value = 1.0f
         _orbGlowStrength.value = 1.0f
         _motionIntensity.value = NovaMotionIntensity.BALANCED

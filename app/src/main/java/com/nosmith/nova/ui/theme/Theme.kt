@@ -50,6 +50,10 @@ object NovaColors {
     val VoidBlack: Color get() = activePalette.voidBlack
     val SignalRed: Color get() = activePalette.accent
     val DeepRed: Color get() = activePalette.deepAccent
+    val AccentSecondary: Color get() = androidx.compose.ui.graphics.lerp(SignalRed, White, 0.26f)
+    val AccentGlow: Color get() = androidx.compose.ui.graphics.lerp(SignalRed, White, 0.42f)
+    val GradientMid: Color get() = androidx.compose.ui.graphics.lerp(SignalRed, DeepRed, 0.50f)
+    val GradientEnd: Color get() = androidx.compose.ui.graphics.lerp(DeepRed, Color.Black, 0.24f)
     val Graphite: Color get() = activePalette.graphite
     val White: Color get() = activePalette.white
     val Muted: Color get() = activePalette.muted

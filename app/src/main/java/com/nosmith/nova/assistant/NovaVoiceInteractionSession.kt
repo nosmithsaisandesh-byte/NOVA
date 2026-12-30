@@ -119,7 +119,7 @@ class NovaVoiceInteractionSession(context: Context) :
                                     fullStatement = memCmd.normalizedStatement
                                 )
                                 val msg = if (res is com.nosmith.nova.data.repository.MemorySaveResult.Updated) {
-                                    "Updated."
+                                    "Memory updated."
                                 } else {
                                     "Saved."
                                 }
@@ -149,7 +149,7 @@ class NovaVoiceInteractionSession(context: Context) :
                             com.nosmith.nova.domain.intelligence.MemoryIntentType.DELETE -> {
                                 val deleted = app.memoryRepository.deleteByQuery(memCmd.subject)
                                 val msg = if (deleted != null) {
-                                    "Deleted memory for ${deleted.subjectDisplay}."
+                                    "Memory deleted."
                                 } else {
                                     "No saved memory found for ${memCmd.subject}."
                                 }

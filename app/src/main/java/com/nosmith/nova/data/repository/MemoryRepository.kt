@@ -22,18 +22,26 @@ sealed interface MemorySaveResult {
  */
 class MemoryRepository(private val dao: MemoryDao) {
 
-    fun observeAll(): Flow<List<MemoryEntity>> = dao.observeAll()
+    fun observeAll(): Flow<List<MemoryEntity>> = dao.observeActive()
+
+    fun observeArchived(): Flow<List<MemoryEntity>> = dao.observeArchived()
 
     suspend fun getAll(): List<MemoryEntity> = dao.getAll()
+
+    suspend fun setArchived(id: Long, archived: Boolean, nowMillis: Long = System.currentTimeMillis()) {
+        dao.setArchived(id, archived, nowMillis)
+    }
 
     suspend fun saveOrUpdate(
         subject: String,
         content: String,
         fullStatement: String,
+        category: String? = null,
         nowMillis: Long = System.currentTimeMillis()
     ): MemorySaveResult {
         val canonical = normalizeSubject(subject)
         val keywords = buildKeywords(canonical, content)
+        val resolvedCategory = category?.takeIf { it.isNotBlank() } ?: inferCategory(canonical, content)
         val existingList = dao.findByExactSubject(canonical)
         val existing = existingList.firstOrNull()
         return if (existing != null) {
@@ -43,6 +51,8 @@ class MemoryRepository(private val dao: MemoryDao) {
                 content = content.trim(),
                 fullStatement = fullStatement.trim(),
                 keywords = keywords,
+                category = resolvedCategory,
+                isArchived = false,
                 updatedAtMillis = nowMillis
             )
             dao.update(updated)
@@ -54,6 +64,8 @@ class MemoryRepository(private val dao: MemoryDao) {
                 content = content.trim(),
                 fullStatement = fullStatement.trim(),
                 keywords = keywords,
+                category = resolvedCategory,
+                isArchived = false,
                 createdAtMillis = nowMillis,
                 updatedAtMillis = nowMillis
             )
@@ -67,16 +79,19 @@ class MemoryRepository(private val dao: MemoryDao) {
         subject: String,
         content: String,
         fullStatement: String,
+        category: String? = null,
         nowMillis: Long = System.currentTimeMillis()
     ): MemoryEntity? {
         val existing = dao.getById(id) ?: return null
         val canonical = normalizeSubject(subject)
+        val resolvedCategory = category?.takeIf { it.isNotBlank() } ?: existing.category
         val updated = existing.copy(
             subject = canonical,
             subjectDisplay = subject.trim(),
             content = content.trim(),
             fullStatement = fullStatement.trim(),
             keywords = buildKeywords(canonical, content),
+            category = resolvedCategory,
             updatedAtMillis = nowMillis
         )
         dao.update(updated)
@@ -146,5 +161,17 @@ class MemoryRepository(private val dao: MemoryDao) {
                 else listOf(tok)
             }
             .distinct()
+    }
+
+    fun inferCategory(subject: String, content: String): String {
+        val combined = "$subject $content".lowercase(Locale.ROOT)
+        return when {
+            Regex("""\b(sock|shirt|pant|clothes|wardrobe|closet|wallet|key|keys|glass|watch|shoe|passport|bag|jacket)\b""").containsMatchIn(combined) -> "PERSONAL"
+            Regex("""\b(book|notebook|notes|exam|study|homework|assignment|physics|math|pen|college|class)\b""").containsMatchIn(combined) -> "STUDY"
+            Regex("""\b(document|laptop|badge|office|meeting|briefcase|file|report|contract|id|work)\b""").containsMatchIn(combined) -> "WORK"
+            Regex("""\b(charger|cable|ssd|usb|phone|keyboard|mouse|router|wifi|password|pin|code|pc|mac|android|tech)\b""").containsMatchIn(combined) -> "TECH"
+            Regex("""\b(room|shelf|rack|drawer|garage|car|bike|locker|kitchen|desk|table|home|house)\b""").containsMatchIn(combined) -> "PLACES"
+            else -> "GENERAL"
+        }
     }
 }
