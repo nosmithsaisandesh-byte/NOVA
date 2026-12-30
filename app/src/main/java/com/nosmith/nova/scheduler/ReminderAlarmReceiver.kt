@@ -32,6 +32,20 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                         }
                     }
 
+                    ReminderScheduler.ACTION_SNOOZE_5M -> {
+                        val reminderId = intent.getLongExtra(ReminderScheduler.EXTRA_REMINDER_ID, -1L)
+                        if (reminderId > 0L) {
+                            app.repository.snoozeReminder(reminderId, 5)
+                        }
+                    }
+
+                    ReminderScheduler.ACTION_TERMINATE_REMINDER -> {
+                        val reminderId = intent.getLongExtra(ReminderScheduler.EXTRA_REMINDER_ID, -1L)
+                        if (reminderId > 0L) {
+                            app.repository.terminateReminder(reminderId)
+                        }
+                    }
+
                     ReminderScheduler.ACTION_TRIGGER_ALARM -> {
                         handleTrigger(app, intent)
                     }

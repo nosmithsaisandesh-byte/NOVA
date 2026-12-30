@@ -90,19 +90,31 @@ class NovaNotificationManager(private val context: Context) {
             .atZone(zone)
             .format(TIME_FORMATTER)
 
+        val prefs = (context.applicationContext as? com.nosmith.nova.NovaApplication)?.preferences
+        val accentColorInt = prefs?.let {
+            val preset = it.getThemePreset()
+            val argb = if (preset == com.nosmith.nova.domain.model.NovaThemePreset.CUSTOM) {
+                it.getCustomAccentArgb()
+            } else {
+                preset.primaryArgb
+            }
+            argb.toInt()
+        } ?: SIGNAL_RED_INT
+        val preAlertSec = prefs?.getPreAlertSeconds() ?: 10
+
         val isPreAlert = phase == AlarmPhase.PRE_ALERT
         val channelId = if (isPreAlert) CHANNEL_PRE_ALERT else CHANNEL_MAIN_ALERT
 
         val title = when (phase) {
-            AlarmPhase.PRE_ALERT -> "NOVA // T-15S PRE-ALERT"
+            AlarmPhase.PRE_ALERT -> "NOVA // T-${preAlertSec}S PRE-ALERT"
             AlarmPhase.MAIN_ALERT -> "NOVA // REMINDER ACTIVE"
             AlarmPhase.REPEAT_ALERT -> "NOVA // REPEAT #${reminder.repeatCount.coerceAtLeast(1)}"
         }
 
         val statusLine = when (phase) {
-            AlarmPhase.PRE_ALERT -> "DUE AT $formattedTime • PREPARE"
-            AlarmPhase.MAIN_ALERT -> "DUE $formattedTime • REPEATING"
-            AlarmPhase.REPEAT_ALERT -> "DUE $formattedTime • REPEAT #${reminder.repeatCount} • HOLD DONE TO STOP"
+            AlarmPhase.PRE_ALERT -> "DUE AT $formattedTime • ARMED IN ${preAlertSec}S"
+            AlarmPhase.MAIN_ALERT -> "DUE $formattedTime • TAP DONE OR SNOOZE"
+            AlarmPhase.REPEAT_ALERT -> "DUE $formattedTime • REPEAT #${reminder.repeatCount} • PERSISTENT"
         }
 
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
@@ -130,7 +142,7 @@ class NovaNotificationManager(private val context: Context) {
 
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setColor(SIGNAL_RED_INT)
+            .setColor(accentColorInt)
             .setColorized(true)
             .setContentTitle(title)
             .setContentText(reminder.title)
@@ -138,6 +150,7 @@ class NovaNotificationManager(private val context: Context) {
                 NotificationCompat.BigTextStyle()
                     .setBigContentTitle(title)
                     .bigText("${reminder.title}\n$statusLine")
+                    .setSummaryText("NOSMITH.EXE // LOCAL ALARM")
             )
             .setSubText(statusLine)
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -159,7 +172,29 @@ class NovaNotificationManager(private val context: Context) {
                 completeIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            val snoozeIntent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+                action = ReminderScheduler.ACTION_SNOOZE_5M
+                putExtra(ReminderScheduler.EXTRA_REMINDER_ID, reminder.id)
+            }
+            val snoozePending = PendingIntent.getBroadcast(
+                context,
+                (reminder.id * 100 + 4).toInt(),
+                snoozeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val terminateIntent = Intent(context, ReminderAlarmReceiver::class.java).apply {
+                action = ReminderScheduler.ACTION_TERMINATE_REMINDER
+                putExtra(ReminderScheduler.EXTRA_REMINDER_ID, reminder.id)
+            }
+            val terminatePending = PendingIntent.getBroadcast(
+                context,
+                (reminder.id * 100 + 5).toInt(),
+                terminateIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
             builder.addAction(0, "DONE", completePending)
+            builder.addAction(0, "+5M SNOOZE", snoozePending)
+            builder.addAction(0, "TERMINATE", terminatePending)
             builder.setFullScreenIntent(fullScreenPending, true)
         }
 
@@ -195,6 +230,18 @@ class NovaNotificationManager(private val context: Context) {
 
     fun buildStandbyNotification(): android.app.Notification {
         ensureChannels()
+        val prefs = (context.applicationContext as? com.nosmith.nova.NovaApplication)?.preferences
+        val name = prefs?.getAssistantName()?.uppercase() ?: "NOVA"
+        val wake = prefs?.getWakePhrase() ?: "Hey NOVA"
+        val accentColorInt = prefs?.let {
+            val preset = it.getThemePreset()
+            val argb = if (preset == com.nosmith.nova.domain.model.NovaThemePreset.CUSTOM) {
+                it.getCustomAccentArgb()
+            } else {
+                preset.primaryArgb
+            }
+            argb.toInt()
+        } ?: SIGNAL_RED_INT
         val openIntent = Intent(context, MainActivity::class.java)
         val pending = PendingIntent.getActivity(
             context,
@@ -204,9 +251,10 @@ class NovaNotificationManager(private val context: Context) {
         )
         return NotificationCompat.Builder(context, CHANNEL_STANDBY)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setColor(SIGNAL_RED_INT)
-            .setContentTitle("NOVA // STANDBY")
-            .setContentText("On-device wake-word listener active (MIC ON)")
+            .setColor(accentColorInt)
+            .setContentTitle("$name // STANDBY ARMED")
+            .setContentText("Say \"$wake\" • On-device wake-word active")
+            .setSubText("LOCAL MICROPHONE")
             .setOngoing(true)
             .setContentIntent(pending)
             .build()

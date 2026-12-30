@@ -54,6 +54,28 @@ enum class NovaOrbStyle(val displayName: String) {
     }
 }
 
+enum class NovaEyeShape(val displayName: String) {
+    CYLINDER("Cylinder"),
+    ROUND("Round"),
+    CYBER_SLIT("Cyber Slit");
+
+    companion object {
+        fun fromName(raw: String?): NovaEyeShape =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: CYLINDER
+    }
+}
+
+enum class NovaBlinkCadence(val displayName: String, val multiplier: Float) {
+    RELAXED("Relaxed", 1.45f),
+    NATURAL("Natural", 1.0f),
+    LIVELY("Lively", 0.65f);
+
+    companion object {
+        fun fromName(raw: String?): NovaBlinkCadence =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: NATURAL
+    }
+}
+
 enum class NovaMotionIntensity(val displayName: String, val scale: Float) {
     SUBTLE("Subtle", 0.5f),
     BALANCED("Balanced", 1.0f),

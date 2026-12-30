@@ -45,7 +45,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nosmith.nova.domain.model.NovaBlinkCadence
+import com.nosmith.nova.domain.model.NovaEyeShape
 import com.nosmith.nova.domain.model.NovaOrbStyle
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import com.nosmith.nova.ui.theme.NovaColors
 import com.nosmith.nova.ui.theme.NovaMotion
 import com.nosmith.nova.ui.theme.rememberNovaMotionConfig
@@ -84,6 +88,8 @@ fun NovaVoiceOrb(
     orbStyle: NovaOrbStyle = NovaOrbStyle.CLASSIC,
     orbScale: Float = 1.0f,
     glowStrength: Float = 1.0f,
+    eyeShape: NovaEyeShape = NovaEyeShape.CYLINDER,
+    blinkCadence: NovaBlinkCadence = NovaBlinkCadence.NATURAL,
     partialText: String = "",
     playSummonRingsOnMount: Boolean = false,
     onLongClick: (() -> Unit)? = null
@@ -134,7 +140,7 @@ fun NovaVoiceOrb(
     var touchGazeX by remember { mutableFloatStateOf(0f) }
     var touchGazeY by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(orbState, reducedMotion) {
+    LaunchedEffect(orbState, reducedMotion, blinkCadence) {
         if (reducedMotion || orbState == NovaOrbState.DISMISS) {
             val target = if (orbState == NovaOrbState.DISMISS) 0.08f else 1f
             blinkOpenLeft.snapTo(target)
@@ -148,55 +154,60 @@ fun NovaVoiceOrb(
         }
         blinkOpenLeft.snapTo(baseOpen)
         blinkOpenRight.snapTo(baseOpen)
-        while (true) {
-            val waitRange = when (orbState) {
-                NovaOrbState.LISTENING -> 1200L..2300L
-                NovaOrbState.PROCESSING -> 1800L..3200L
-                else -> 2100L..4200L
+
+        suspend fun blinkTogether(closeTo: Float, closeMs: Int, openMs: Int) {
+            coroutineScope {
+                launch { blinkOpenLeft.animateTo(closeTo, tween(closeMs, easing = FastOutSlowInEasing)) }
+                launch { blinkOpenRight.animateTo(closeTo, tween(closeMs, easing = FastOutSlowInEasing)) }
             }
-            delay(waitRange.random())
+            coroutineScope {
+                launch { blinkOpenLeft.animateTo(baseOpen, tween(openMs, easing = FastOutSlowInEasing)) }
+                launch { blinkOpenRight.animateTo(baseOpen, tween(openMs, easing = FastOutSlowInEasing)) }
+            }
+        }
+
+        // Guaranteed synchronized both-eyes blink shortly after entering STANDBY/LISTENING
+        delay(450L)
+        blinkTogether(0.05f, 105, 145)
+
+        val cadMult = blinkCadence.multiplier
+        while (true) {
+            val minWait = ((when (orbState) {
+                NovaOrbState.LISTENING -> 1200L
+                NovaOrbState.PROCESSING -> 1800L
+                else -> 2100L
+            }) * cadMult).toLong().coerceAtLeast(700L)
+            val maxWait = ((when (orbState) {
+                NovaOrbState.LISTENING -> 2300L
+                NovaOrbState.PROCESSING -> 3200L
+                else -> 4200L
+            }) * cadMult).toLong().coerceAtLeast(minWait + 400L)
+            delay((minWait..maxWait).random())
             val style = (0..9).random()
             when {
-                // Asymmetric wink / blink with slightly delayed reopening
+                // Asymmetric wink occasionally in STANDBY
                 style == 0 && orbState == NovaOrbState.STANDBY -> {
                     blinkOpenLeft.animateTo(0.05f, tween(110, easing = FastOutSlowInEasing))
                     delay(45L)
                     blinkOpenLeft.animateTo(baseOpen, tween(175, easing = FastOutSlowInEasing))
                 }
-                // Half-blink / curious squint
+                // Half-blink / curious squint (both eyes together)
                 style == 1 -> {
-                    blinkOpenLeft.animateTo(0.45f, tween(140, easing = FastOutSlowInEasing))
-                    blinkOpenRight.animateTo(0.45f, tween(140, easing = FastOutSlowInEasing))
-                    delay(120L)
-                    blinkOpenLeft.animateTo(baseOpen, tween(160, easing = FastOutSlowInEasing))
-                    blinkOpenRight.animateTo(baseOpen, tween(160, easing = FastOutSlowInEasing))
+                    blinkTogether(0.45f, 140, 160)
                 }
-                // Slow relaxed blink
+                // Slow relaxed blink (both eyes together)
                 style == 2 -> {
-                    blinkOpenLeft.animateTo(0.04f, tween(185, easing = FastOutSlowInEasing))
-                    blinkOpenRight.animateTo(0.04f, tween(195, easing = FastOutSlowInEasing))
-                    delay(35L)
-                    blinkOpenLeft.animateTo(baseOpen, tween(230, easing = FastOutSlowInEasing))
-                    blinkOpenRight.animateTo(baseOpen, tween(245, easing = FastOutSlowInEasing))
+                    blinkTogether(0.04f, 190, 235)
                 }
-                // Double blink
+                // Double blink (both eyes together)
                 style in 3..4 -> {
-                    blinkOpenLeft.animateTo(0.05f, tween(85, easing = FastOutSlowInEasing))
-                    blinkOpenRight.animateTo(0.05f, tween(85, easing = FastOutSlowInEasing))
-                    blinkOpenLeft.animateTo(baseOpen, tween(115, easing = FastOutSlowInEasing))
-                    blinkOpenRight.animateTo(baseOpen, tween(115, easing = FastOutSlowInEasing))
+                    blinkTogether(0.05f, 85, 115)
                     delay(85L)
-                    blinkOpenLeft.animateTo(0.05f, tween(90, easing = FastOutSlowInEasing))
-                    blinkOpenRight.animateTo(0.05f, tween(90, easing = FastOutSlowInEasing))
-                    blinkOpenLeft.animateTo(baseOpen, tween(135, easing = FastOutSlowInEasing))
-                    blinkOpenRight.animateTo(baseOpen, tween(135, easing = FastOutSlowInEasing))
+                    blinkTogether(0.05f, 90, 135)
                 }
-                // Quick attentive blink
+                // Quick attentive blink (both eyes together)
                 else -> {
-                    blinkOpenLeft.animateTo(0.05f, tween(95, easing = FastOutSlowInEasing))
-                    blinkOpenRight.animateTo(0.05f, tween(98, easing = FastOutSlowInEasing))
-                    blinkOpenLeft.animateTo(baseOpen, tween(140, easing = FastOutSlowInEasing))
-                    blinkOpenRight.animateTo(baseOpen, tween(145, easing = FastOutSlowInEasing))
+                    blinkTogether(0.05f, 95, 140)
                 }
             }
         }
@@ -457,7 +468,8 @@ fun NovaVoiceOrb(
                 wordPulse = wordPulse.value,
                 smileMorph = smileMorph.value,
                 successBurst = successBurst.value,
-                glitchPulse = glitchPulse.value
+                glitchPulse = glitchPulse.value,
+                eyeShape = eyeShape
             )
         }
     }
@@ -491,7 +503,8 @@ internal fun DrawScope.drawDimensionalSphere(
     wordPulse: Float = 0f,
     smileMorph: Float = 0f,
     successBurst: Float = 0f,
-    glitchPulse: Float = 0f
+    glitchPulse: Float = 0f,
+    eyeShape: NovaEyeShape = NovaEyeShape.CYLINDER
 ) {
     if (radius <= 2f) return
     val glowFactor = glowStrength.coerceIn(0.35f, 1.50f)
@@ -868,6 +881,7 @@ internal fun DrawScope.drawDimensionalSphere(
             blinkVel = blinkVel,
             smileMorph = smileMorph,
             wordPulse = wordPulse,
+            eyeShape = eyeShape,
             accent = accent,
             deep = deep,
             white = white
@@ -950,13 +964,22 @@ private fun DrawScope.drawEmbeddedOrbEyes(
     blinkVel: Float,
     smileMorph: Float,
     wordPulse: Float,
+    eyeShape: NovaEyeShape,
     accent: Color,
     deep: Color,
     white: Color
 ) {
-    // HUGE expressive cylindrical character eyes
-    val baseCylW = sphereRadius * 0.205f
-    val baseCylH = sphereRadius * 0.440f
+    // HUGE expressive character eyes shaped by active NovaEyeShape
+    val baseCylW = sphereRadius * when (eyeShape) {
+        NovaEyeShape.ROUND -> 0.255f
+        NovaEyeShape.CYBER_SLIT -> 0.240f
+        NovaEyeShape.CYLINDER -> 0.205f
+    }
+    val baseCylH = sphereRadius * when (eyeShape) {
+        NovaEyeShape.ROUND -> 0.275f
+        NovaEyeShape.CYBER_SLIT -> 0.145f
+        NovaEyeShape.CYLINDER -> 0.440f
+    }
     val eyeSpacing = sphereRadius * 0.265f
 
     val stateWidthScale = when (orbState) {

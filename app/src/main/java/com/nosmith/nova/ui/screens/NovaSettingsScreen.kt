@@ -159,6 +159,10 @@ fun NovaSettingsScreen(
     onToggleGreetings: (Boolean) -> Unit = {},
     personalityMode: com.nosmith.nova.domain.intelligence.NovaPersonalityMode = com.nosmith.nova.domain.intelligence.NovaPersonalityMode.CHILL,
     onSelectPersonalityMode: (com.nosmith.nova.domain.intelligence.NovaPersonalityMode) -> Unit = {},
+    eyeShape: com.nosmith.nova.domain.model.NovaEyeShape = com.nosmith.nova.domain.model.NovaEyeShape.CYLINDER,
+    onSelectEyeShape: (com.nosmith.nova.domain.model.NovaEyeShape) -> Unit = {},
+    blinkCadence: com.nosmith.nova.domain.model.NovaBlinkCadence = com.nosmith.nova.domain.model.NovaBlinkCadence.NATURAL,
+    onSelectBlinkCadence: (com.nosmith.nova.domain.model.NovaBlinkCadence) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -565,6 +569,32 @@ fun NovaSettingsScreen(
                     )
 
                     Text(
+                        text = "EYE SHAPE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.Muted
+                    )
+                    val eyeShapes = remember { com.nosmith.nova.domain.model.NovaEyeShape.entries }
+                    NovaStretchySegmentedBar(
+                        options = eyeShapes.map { it.displayName.uppercase() },
+                        selectedIndex = eyeShapes.indexOf(eyeShape).coerceAtLeast(0),
+                        onSelect = { idx -> onSelectEyeShape(eyeShapes[idx]) },
+                        haptics = haptics
+                    )
+
+                    Text(
+                        text = "BLINK CADENCE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NovaColors.Muted
+                    )
+                    val cadences = remember { com.nosmith.nova.domain.model.NovaBlinkCadence.entries }
+                    NovaStretchySegmentedBar(
+                        options = cadences.map { it.displayName.uppercase() },
+                        selectedIndex = cadences.indexOf(blinkCadence).coerceAtLeast(0),
+                        onSelect = { idx -> onSelectBlinkCadence(cadences[idx]) },
+                        haptics = haptics
+                    )
+
+                    Text(
                         text = "MOTION INTENSITY",
                         style = MaterialTheme.typography.labelSmall,
                         color = NovaColors.SignalRed
@@ -694,6 +724,8 @@ fun NovaSettingsScreen(
                             orbStyle = orbStyle,
                             orbScale = orbScale,
                             glowStrength = orbGlowStrength,
+                            eyeShape = eyeShape,
+                            blinkCadence = blinkCadence,
                             onClick = {
                                 previewState = when (previewState) {
                                     NovaOrbState.STANDBY -> NovaOrbState.LISTENING

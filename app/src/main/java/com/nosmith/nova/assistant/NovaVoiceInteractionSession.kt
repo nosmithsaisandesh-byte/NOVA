@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -267,6 +268,8 @@ class NovaVoiceInteractionSession(context: Context) :
                 val orbStyle by app.preferences.orbStyle.collectAsStateWithLifecycle()
                 val orbScale by app.preferences.orbScale.collectAsStateWithLifecycle()
                 val orbGlow by app.preferences.orbGlowStrength.collectAsStateWithLifecycle()
+                val eyeShape by app.preferences.eyeShape.collectAsStateWithLifecycle()
+                val blinkCadence by app.preferences.blinkCadence.collectAsStateWithLifecycle()
                 val assistantName by app.preferences.assistantName.collectAsStateWithLifecycle()
 
                 NovaTheme(
@@ -394,17 +397,21 @@ class NovaVoiceInteractionSession(context: Context) :
                                     processing = orbState == NovaOrbState.PROCESSING,
                                     speaking = orbState == NovaOrbState.SPEAKING,
                                     wordPulse = wordPulse.value,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(226.dp),
                                     contentAlignment = androidx.compose.ui.Alignment.Center
                                 ) {
                                 NovaVoiceOrb(
                                     orbState = orbState,
                                     rmsLevel = rmsLevel,
                                     assistantName = assistantName,
-                                    size = 196.dp,
+                                    size = 152.dp,
                                     orbStyle = orbStyle,
-                                    orbScale = orbScale,
+                                    orbScale = orbScale.coerceIn(0.65f, 1.30f),
                                     glowStrength = orbGlow,
+                                    eyeShape = eyeShape,
+                                    blinkCadence = blinkCadence,
                                     partialText = partialText,
                                     playSummonRingsOnMount = true,
                                     onClick = {

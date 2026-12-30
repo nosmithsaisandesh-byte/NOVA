@@ -151,9 +151,33 @@ class FloatingVoiceOverlayService :
             setViewTreeLifecycleOwner(this@FloatingVoiceOverlayService)
             setViewTreeSavedStateRegistryOwner(this@FloatingVoiceOverlayService)
             setContent {
-                NovaTheme {
+                val themePreset by app.preferences.themePreset.collectAsStateWithLifecycle()
+                val customAccentArgb by app.preferences.customAccentArgb.collectAsStateWithLifecycle()
+                val darkGraphiteSurface by app.preferences.darkGraphiteSurface.collectAsStateWithLifecycle()
+                val orbStyle by app.preferences.orbStyle.collectAsStateWithLifecycle()
+                val orbScale by app.preferences.orbScale.collectAsStateWithLifecycle()
+                val orbGlow by app.preferences.orbGlowStrength.collectAsStateWithLifecycle()
+                val eyeShape by app.preferences.eyeShape.collectAsStateWithLifecycle()
+                val blinkCadence by app.preferences.blinkCadence.collectAsStateWithLifecycle()
+                val assistantName by app.preferences.assistantName.collectAsStateWithLifecycle()
+
+                NovaTheme(
+                    preset = themePreset,
+                    customAccentArgb = customAccentArgb,
+                    darkGraphiteSurface = darkGraphiteSurface
+                ) {
                     val speechState by speechEngine.state.collectAsStateWithLifecycle()
-                    Box(
+                    val orbState = when {
+                        isConfirmed -> com.nosmith.nova.ui.components.NovaOrbState.SUCCESS
+                        speechState is SpeechState.Listening -> com.nosmith.nova.ui.components.NovaOrbState.LISTENING
+                        speechState is SpeechState.Result -> com.nosmith.nova.ui.components.NovaOrbState.PROCESSING
+                        speechState is SpeechState.Error -> com.nosmith.nova.ui.components.NovaOrbState.ERROR
+                        else -> com.nosmith.nova.ui.components.NovaOrbState.STANDBY
+                    }
+                    val rms = (speechState as? SpeechState.Listening)?.rmsLevel ?: 0f
+                    val partial = (speechState as? SpeechState.Listening)?.partialText.orEmpty()
+
+                    androidx.compose.foundation.layout.Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Color.Transparent)
@@ -163,7 +187,8 @@ class FloatingVoiceOverlayService :
                                 indication = null,
                                 onClick = {}
                             ),
-                        contentAlignment = Alignment.TopCenter
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
                     ) {
                         FloatingVoiceHud(
                             visible = true,
@@ -185,6 +210,25 @@ class FloatingVoiceOverlayService :
                                 app.soundEngine.play(NovaSoundEffect.MIC_OFF)
                                 app.haptics.pulseMicOff()
                                 stopSelf()
+                            }
+                        )
+                        com.nosmith.nova.ui.components.NovaVoiceOrb(
+                            orbState = orbState,
+                            rmsLevel = rms,
+                            assistantName = assistantName,
+                            size = 128.dp,
+                            orbStyle = orbStyle,
+                            orbScale = orbScale.coerceIn(0.65f, 1.25f),
+                            glowStrength = orbGlow,
+                            eyeShape = eyeShape,
+                            blinkCadence = blinkCadence,
+                            partialText = partial,
+                            onClick = {
+                                if (speechState is SpeechState.Listening) {
+                                    speechEngine.stopListening()
+                                } else {
+                                    speechEngine.startListening()
+                                }
                             }
                         )
                     }

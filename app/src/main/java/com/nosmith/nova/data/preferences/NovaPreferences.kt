@@ -183,6 +183,32 @@ class NovaPreferences(context: Context) {
     )
     val userName: StateFlow<String> = _userName.asStateFlow()
 
+    private val _eyeShape = MutableStateFlow(
+        com.nosmith.nova.domain.model.NovaEyeShape.fromName(
+            prefs.getString(KEY_EYE_SHAPE, com.nosmith.nova.domain.model.NovaEyeShape.CYLINDER.name)
+        )
+    )
+    val eyeShape: StateFlow<com.nosmith.nova.domain.model.NovaEyeShape> = _eyeShape.asStateFlow()
+
+    private val _blinkCadence = MutableStateFlow(
+        com.nosmith.nova.domain.model.NovaBlinkCadence.fromName(
+            prefs.getString(KEY_BLINK_CADENCE, com.nosmith.nova.domain.model.NovaBlinkCadence.NATURAL.name)
+        )
+    )
+    val blinkCadence: StateFlow<com.nosmith.nova.domain.model.NovaBlinkCadence> = _blinkCadence.asStateFlow()
+
+    fun getEyeShape(): com.nosmith.nova.domain.model.NovaEyeShape = _eyeShape.value
+    fun setEyeShape(shape: com.nosmith.nova.domain.model.NovaEyeShape) {
+        prefs.edit().putString(KEY_EYE_SHAPE, shape.name).apply()
+        _eyeShape.value = shape
+    }
+
+    fun getBlinkCadence(): com.nosmith.nova.domain.model.NovaBlinkCadence = _blinkCadence.value
+    fun setBlinkCadence(cadence: com.nosmith.nova.domain.model.NovaBlinkCadence) {
+        prefs.edit().putString(KEY_BLINK_CADENCE, cadence.name).apply()
+        _blinkCadence.value = cadence
+    }
+
     fun getUserName(): String = _userName.value
     fun setUserName(raw: String): Boolean {
         val clean = raw.trim().take(32)
@@ -558,5 +584,7 @@ class NovaPreferences(context: Context) {
         private const val KEY_GREETINGS_ENABLED = "greetings_enabled"
         private const val KEY_PERSONALITY_MODE = "personality_mode"
         private const val KEY_USER_NAME = "user_preferred_name"
+        private const val KEY_EYE_SHAPE = "orb_eye_shape"
+        private const val KEY_BLINK_CADENCE = "orb_blink_cadence"
     }
 }

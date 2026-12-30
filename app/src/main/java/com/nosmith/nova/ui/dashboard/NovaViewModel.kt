@@ -77,6 +77,8 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
     val greetingsEnabled: StateFlow<Boolean> = preferences.greetingsEnabled
     val personalityMode: StateFlow<com.nosmith.nova.domain.intelligence.NovaPersonalityMode> = preferences.personalityMode
     val userName: StateFlow<String> = preferences.userName
+    val eyeShape: StateFlow<com.nosmith.nova.domain.model.NovaEyeShape> = preferences.eyeShape
+    val blinkCadence: StateFlow<com.nosmith.nova.domain.model.NovaBlinkCadence> = preferences.blinkCadence
     val isTtsSpeaking: StateFlow<Boolean> = app.announcer.isSpeakingFlow
     val memories: StateFlow<List<com.nosmith.nova.data.db.MemoryEntity>> = app.memoryRepository.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
@@ -808,6 +810,18 @@ class NovaViewModel(application: Application) : AndroidViewModel(application) {
         preferences.setPersonalityMode(mode)
         haptics.pulseButtonPress()
         pushToast("PERSONALITY: ${mode.displayName.uppercase()}")
+    }
+
+    fun setEyeShape(shape: com.nosmith.nova.domain.model.NovaEyeShape) {
+        preferences.setEyeShape(shape)
+        haptics.pulseButtonPress()
+        pushToast("EYE SHAPE: ${shape.displayName.uppercase()}")
+    }
+
+    fun setBlinkCadence(cadence: com.nosmith.nova.domain.model.NovaBlinkCadence) {
+        preferences.setBlinkCadence(cadence)
+        haptics.pulseButtonPress()
+        pushToast("BLINK CADENCE: ${cadence.displayName.uppercase()}")
     }
 
     fun setPreAlertSeconds(seconds: Int) {

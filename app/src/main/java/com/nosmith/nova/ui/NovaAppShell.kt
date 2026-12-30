@@ -175,6 +175,10 @@ fun NovaAppShell(
     onToggleGreetings: (Boolean) -> Unit = {},
     personalityMode: com.nosmith.nova.domain.intelligence.NovaPersonalityMode = com.nosmith.nova.domain.intelligence.NovaPersonalityMode.CHILL,
     onSelectPersonalityMode: (com.nosmith.nova.domain.intelligence.NovaPersonalityMode) -> Unit = {},
+    eyeShape: com.nosmith.nova.domain.model.NovaEyeShape = com.nosmith.nova.domain.model.NovaEyeShape.CYLINDER,
+    onSelectEyeShape: (com.nosmith.nova.domain.model.NovaEyeShape) -> Unit = {},
+    blinkCadence: com.nosmith.nova.domain.model.NovaBlinkCadence = com.nosmith.nova.domain.model.NovaBlinkCadence.NATURAL,
+    onSelectBlinkCadence: (com.nosmith.nova.domain.model.NovaBlinkCadence) -> Unit = {},
     memories: List<com.nosmith.nova.data.db.MemoryEntity> = emptyList(),
     archivedMemories: List<com.nosmith.nova.data.db.MemoryEntity> = emptyList(),
     isTtsSpeaking: Boolean = false,
@@ -329,6 +333,8 @@ fun NovaAppShell(
                                 orbStyle = orbStyle,
                                 orbScale = orbScale,
                                 orbGlowStrength = orbGlowStrength,
+                                eyeShape = eyeShape,
+                                blinkCadence = blinkCadence,
                                 compactVoiceLayout = compactVoiceLayout,
                                 isVoiceConfirmed = isVoiceConfirmed,
                                 isTtsSpeaking = isTtsSpeaking,
@@ -421,6 +427,8 @@ fun NovaAppShell(
                                 orbStyle = orbStyle,
                                 orbScale = orbScale,
                                 orbGlowStrength = orbGlowStrength,
+                                eyeShape = eyeShape,
+                                blinkCadence = blinkCadence,
                                 motionIntensity = motionIntensity,
                                 motionBlurStrength = motionBlurStrength,
                                 animSpeed = animSpeed,
@@ -447,7 +455,9 @@ fun NovaAppShell(
                                 greetingsEnabled = greetingsEnabled,
                                 onToggleGreetings = onToggleGreetings,
                                 personalityMode = personalityMode,
-                                onSelectPersonalityMode = onSelectPersonalityMode
+                                onSelectPersonalityMode = onSelectPersonalityMode,
+                                onSelectEyeShape = onSelectEyeShape,
+                                onSelectBlinkCadence = onSelectBlinkCadence
                             )
                         }
                         }

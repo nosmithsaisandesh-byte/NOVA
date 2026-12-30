@@ -102,6 +102,8 @@ fun NovaDashboardScreen(
     orbStyle: com.nosmith.nova.domain.model.NovaOrbStyle = com.nosmith.nova.domain.model.NovaOrbStyle.CLASSIC,
     orbScale: Float = 1.0f,
     orbGlowStrength: Float = 1.0f,
+    eyeShape: com.nosmith.nova.domain.model.NovaEyeShape = com.nosmith.nova.domain.model.NovaEyeShape.CYLINDER,
+    blinkCadence: com.nosmith.nova.domain.model.NovaBlinkCadence = com.nosmith.nova.domain.model.NovaBlinkCadence.NATURAL,
     compactVoiceLayout: Boolean = false,
     isVoiceConfirmed: Boolean = false,
     isTtsSpeaking: Boolean = false,
@@ -459,6 +461,8 @@ fun NovaDashboardScreen(
                         orbStyle = orbStyle,
                         orbScale = orbScale,
                         glowStrength = orbGlowStrength,
+                        eyeShape = eyeShape,
+                        blinkCadence = blinkCadence,
                         partialText = partialText,
                         onClick = {
                             haptics.pulseButtonPress()

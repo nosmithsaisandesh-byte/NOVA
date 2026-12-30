@@ -70,6 +70,8 @@ class MainActivity : ComponentActivity() {
             val userName by viewModel.userName.collectAsStateWithLifecycle()
             val greetingsEnabled by viewModel.greetingsEnabled.collectAsStateWithLifecycle()
             val personalityMode by viewModel.personalityMode.collectAsStateWithLifecycle()
+            val eyeShape by viewModel.eyeShape.collectAsStateWithLifecycle()
+            val blinkCadence by viewModel.blinkCadence.collectAsStateWithLifecycle()
 
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 kotlinx.coroutines.delay(1400L)
@@ -232,6 +234,10 @@ class MainActivity : ComponentActivity() {
                         onToggleGreetings = viewModel::setGreetingsEnabled,
                         personalityMode = personalityMode,
                         onSelectPersonalityMode = viewModel::setPersonalityMode,
+                        eyeShape = eyeShape,
+                        onSelectEyeShape = viewModel::setEyeShape,
+                        blinkCadence = blinkCadence,
+                        onSelectBlinkCadence = viewModel::setBlinkCadence,
                         memories = memories,
                         archivedMemories = archivedMemories,
                         isTtsSpeaking = isTtsSpeaking,
